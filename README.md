@@ -17,9 +17,24 @@ runs it with their own SolidWorks licence.
 
 - Windows 10/11, 64-bit
 - SolidWorks 2026, licensed and installed
-- [uv](https://docs.astral.sh/uv/) (it installs the right Python, 3.11, by itself)
+- [uv](https://docs.astral.sh/uv/) (it installs the right Python, 3.11, by itself); not needed for the Claude Desktop extension
 
-## Quick start
+## Install in Claude Desktop (easiest)
+
+1. Download `solidworks-mcp-<version>.mcpb` from the
+   [latest release](https://github.com/yanv022/solidworks-mcp/releases/latest).
+2. Double-click the file (or in Claude Desktop: Settings → Extensions, then drag the file in) and click **Install**.
+3. Optionally pick the **output folder** for exports (default: `Documents\SolidWorks MCP`).
+4. Ask Claude something like "Check the SolidWorks status."
+
+You don't need Python or uv: Claude Desktop installs them itself. The **first start downloads about 900 MB**
+(Python, OpenCASCADE, numpy, …) and can take **5–10 minutes**; later starts take a few seconds. If the first tool
+call times out during that install, just ask again once it is done.
+
+To build the extension yourself: `uv run python scripts/build_mcpb.py` (needs Node.js), which writes
+`dist/solidworks-mcp-<version>.mcpb`.
+
+## Quick start from source (Claude Code, other MCP clients)
 
 **1. Get the code and install the dependencies**
 

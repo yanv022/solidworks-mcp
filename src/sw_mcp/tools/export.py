@@ -16,7 +16,7 @@ def register(mcp: FastMCP) -> None:
     @mcp.tool()
     def export_file(format: str, name: str = "export") -> dict:
         """Exportiert das aktive Dokument. format: step, stl, iges, parasolid, png (Teile) bzw. pdf, dxf (Zeichnungen).
-        name ohne Endung; relative Namen landen im Ordner ./out."""
+        name ohne Endung; relative Namen landen im Ausgabeordner (Standard ./out)."""
 
         def job(app: Any) -> dict:
             ext = FORMATS.get(format.lower())

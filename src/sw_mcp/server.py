@@ -22,7 +22,7 @@ Steuert SolidWorks 2026 auf diesem Rechner. Alle Längen in mm. Ablauf: new_part
 sketch_end -> extrude_boss/extrude_cut; danach get_bounding_box/get_mass_properties/screenshot zur Kontrolle.
 Für Wandkanäle (Leitungsführungs-, Verdrahtungs-, Brüstungskanal), Endstücke, Bögen und ein vereinfachtes
 Extrusionswerkzeug gibt es fertige Tools (create_duct, create_end_cap, create_bend, derive_extrusion_die).
-Export mit export_file (step, stl, ...). Dateien landen im Ordner ./out des Projekts.
+Export mit export_file (step, stl, ...). Dateien landen im Ausgabeordner (Pfad steht in der Antwort).
 Hochgeladene Quellen (Bild, PDF, STL, STEP, Blender) dienen als VORLAGE und werden nicht in SolidWorks geöffnet:
 list_sources -> analyze_source -> source_images/source_profile ansehen -> mit den Modellier-Tools nachbauen
 (bei Strangprofilen direkt build_from_source). Danach Maße/Volumen gegen die Quelle prüfen.

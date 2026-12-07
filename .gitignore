@@ -24,3 +24,7 @@ scripts/titan_x1/
 scripts/tourbillon/
 .claude/
 *.mp4
+
+# Extension build output
+build/
+dist/

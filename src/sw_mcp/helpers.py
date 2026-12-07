@@ -6,7 +6,9 @@ from typing import Any
 
 from .com_bridge import cast
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "out"))
+# SW_MCP_OUT_DIR setzt den Ausgabeordner (z. B. die Claude-Desktop-Erweiterung); sonst ./out im Projekt.
+OUT_DIR = os.path.abspath(os.environ.get("SW_MCP_OUT_DIR")
+                          or os.path.join(os.path.dirname(__file__), "..", "..", "out"))
 
 PLANES = {"front": 0, "top": 1, "right": 2, "vorne": 0, "oben": 1, "rechts": 2}
 
