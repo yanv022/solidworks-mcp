@@ -1,0 +1,26 @@
+# Python / tools
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets: only the template is tracked
+.env
+.env.*
+!.env.example
+
+# Generated files and exports
+out/
+web-ui/node_modules/
+web-ui/dist/
+addin/bin/
+addin/obj/
+
+# Personal material, not part of the published project
+marketing/
+muster/
+prompts/
+scripts/titan_x1/
+scripts/tourbillon/
+.claude/
+*.mp4

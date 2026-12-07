@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "uv",
+      "args": ["run", "--directory", ".", "sw-mcp"]
+    }
+  }
+}
