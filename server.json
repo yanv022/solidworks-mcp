@@ -8,13 +8,13 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/yanv022/solidworks-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/yanv022/solidworks-mcp/releases/download/v0.1.0/solidworks-mcp-0.1.0.mcpb",
-      "version": "0.1.0",
-      "fileSha256": "fa01b2a39f78ad98225d91f7d503473537b2bcffecb2bc876820aa3a441f8f00",
+      "identifier": "https://github.com/yanv022/solidworks-mcp/releases/download/v0.1.1/solidworks-mcp-0.1.1.mcpb",
+      "version": "0.1.1",
+      "fileSha256": "81aceec430c64e90cb8e25f6ae3a86b2279d5dde9a71d1e7b1f14289410f5b58",
       "transport": {
         "type": "stdio"
       }
