@@ -29,10 +29,64 @@ list_sources -> analyze_source -> source_images/source_profile ansehen -> mit de
 """
 
 
+# Titel und Hinweise für Clients (MCP-Tool-Annotations). Art: "read" = nur lesen, "add" = fügt hinzu oder ändert die
+# Ansicht, ohne etwas zu verlieren, "destructive" = kann ungespeicherte Arbeit verwerfen, Geometrie entfernen oder
+# Dateien überschreiben.
+TOOL_META: dict[str, tuple[str, str]] = {
+    "sw_status": ("SolidWorks status", "read"),
+    "list_documents": ("List open documents", "read"),
+    "new_part": ("New part", "add"),
+    "open_document": ("Open document", "add"),
+    "save_document": ("Save document", "destructive"),
+    "close_document": ("Close document without saving", "destructive"),
+    "rebuild": ("Rebuild document", "add"),
+    "screenshot": ("Screenshot", "read"),
+    "set_camera": ("Set camera view", "add"),
+    "set_appearance": ("Set appearance", "add"),
+    "get_feature_tree": ("Get feature tree", "read"),
+    "get_mass_properties": ("Get mass properties", "read"),
+    "get_bounding_box": ("Get bounding box", "read"),
+    "list_dimensions": ("List dimensions", "read"),
+    "set_dimension": ("Change dimension", "destructive"),
+    "sketch_begin": ("Begin sketch", "add"),
+    "sketch_add_polyline": ("Add polyline", "add"),
+    "sketch_add_polyline_array": ("Add polyline pattern", "add"),
+    "sketch_add_rectangle": ("Add rectangle", "add"),
+    "sketch_add_rectangle_array": ("Add rectangle pattern", "add"),
+    "sketch_add_circle": ("Add circle", "add"),
+    "sketch_add_circle_array": ("Add circle pattern", "add"),
+    "sketch_end": ("End sketch", "add"),
+    "extrude_boss": ("Extrude boss", "add"),
+    "extrude_cut": ("Extruded cut", "destructive"),
+    "export_file": ("Export file", "destructive"),
+    "list_duct_presets": ("List duct presets", "read"),
+    "create_duct": ("Create duct", "add"),
+    "create_end_cap": ("Create end cap", "add"),
+    "create_bend": ("Create bend", "add"),
+    "derive_extrusion_die": ("Derive extrusion die", "add"),
+    "list_sources": ("List reference files", "read"),
+    "analyze_source": ("Analyze reference file", "read"),
+    "source_images": ("Show reference images", "read"),
+    "source_profile": ("Reference cross-section", "read"),
+    "build_from_source": ("Build part from reference", "add"),
+}
+
+
+def _annotate(mcp: FastMCP) -> None:
+    from mcp.types import ToolAnnotations
+
+    for name, tool in mcp._tool_manager._tools.items():
+        title, kind = TOOL_META[name]  # KeyError = neues Tool ohne Eintrag in TOOL_META
+        tool.title = title
+        tool.annotations = ToolAnnotations(title=title, readOnlyHint=kind == "read",
+                                           destructiveHint=kind == "destructive", openWorldHint=False)
+
+
 def build() -> FastMCP:
     mcp = FastMCP("solidworks", instructions=INSTRUCTIONS)
     for module in (session, inspect, modeling, export, ducts, sources):
         module.register(mcp)
+    _annotate(mcp)
     return mcp
 
 

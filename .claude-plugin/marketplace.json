@@ -1,0 +1,15 @@
+{
+  "name": "ductforge",
+  "description": "DuctForge: let Claude drive SOLIDWORKS 2026 on your Windows PC.",
+  "owner": {
+    "name": "yanv022",
+    "url": "https://github.com/yanv022"
+  },
+  "plugins": [
+    {
+      "name": "ductforge",
+      "source": "./plugin",
+      "description": "Lets Claude drive SOLIDWORKS 2026 on your Windows PC: sketches, extrusions, measurements, exports and cable-duct tools."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ductforge": {
+      "command": "uv",
+      "args": ["run", "--locked", "--directory", "${CLAUDE_PLUGIN_ROOT}", "${CLAUDE_PLUGIN_ROOT}/main.py"],
+      "env": {
+        "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv"
+      }
+    }
+  }
+}
