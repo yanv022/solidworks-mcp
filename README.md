@@ -23,9 +23,16 @@ runs it with their own SolidWorks licence.
 
 1. Download `solidworks-mcp-<version>.mcpb` from the
    [latest release](https://github.com/yanv022/solidworks-mcp/releases/latest).
-2. Double-click the file (or in Claude Desktop: Settings → Extensions, then drag the file in) and click **Install**.
-3. Optionally pick the **output folder** for exports (default: `Documents\SolidWorks MCP`).
-4. Ask Claude something like "Check the SolidWorks status."
+2. In Claude Desktop open **Settings → Desktop app → Extensions** (German: *Einstellungen → Desktop-App →
+   Erweiterungen → Verwalten*).
+3. Drag the `.mcpb` file onto that page, or click **Advanced settings** (*Erweiterte Einstellungen*) and choose
+   **Install extension…** to pick the file. Confirm with **Install**.
+4. Optionally pick the **output folder** for exports (default: `Documents\SolidWorks MCP`).
+5. Ask Claude something like "Check the SolidWorks status."
+
+Double-clicking the file does not work with every Claude Desktop installation (the Microsoft Store version does not
+open `.mcpb` files). If dragging does nothing, move the file to a folder whose path has no `#` character, such as
+Downloads, and try again.
 
 You don't need Python or uv: Claude Desktop installs them itself. The **first start downloads about 900 MB**
 (Python, OpenCASCADE, numpy, …) and can take **5–10 minutes**; later starts take a few seconds. If the first tool
