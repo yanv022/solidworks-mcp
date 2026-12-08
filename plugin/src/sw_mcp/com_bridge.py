@@ -14,7 +14,7 @@ from win32com.client import VARIANT, gencache
 
 SW_PROGID = "SldWorks.Application"
 TYPELIB = r"C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\sldworks.tlb"
-TEMPLATE_DIRS = [r"C:\ProgramData\SolidWorks"]
+TEMPLATE_DIRS = [r"C:\ProgramData\SolidWorks", r"C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\data\templates"]
 
 # Null-Objekt für IDispatch-Parameter (Callout, ExportData, ...)
 NULL = VARIANT(pythoncom.VT_DISPATCH, None)
@@ -94,10 +94,12 @@ def find_template(app: Any, kind: str = "part") -> str:
         return path
     for base in TEMPLATE_DIRS:
         hits = sorted(glob.glob(os.path.join(base, "**", f"*.{ext}"), recursive=True))
-        # bevorzugt die Hauptvorlage (part.prtdot / assembly.asmdot) außerhalb von MBD
-        main = [h for h in hits if os.path.basename(h).lower() == f"{kind}.{ext}" and "MBD" not in h]
-        if main:
-            return main[0]
+        # bevorzugt die Hauptvorlage (part.prtdot / assembly.asmdot, bei Zeichnungen ISO/DIN) außerhalb von MBD
+        preferred = [f"{kind}.{ext}"] + (["iso.drwdot", "din.drwdot"] if kind == "drawing" else [])
+        for name in preferred:
+            main = [h for h in hits if os.path.basename(h).lower() == name and "MBD" not in h]
+            if main:
+                return main[0]
         if hits:
             return hits[0]
     raise RuntimeError(f"Keine {kind}-Vorlage gefunden (Einstellungen → Dateipositionen → Dokumentvorlagen prüfen).")

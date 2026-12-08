@@ -2,19 +2,19 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.yanv022/solidworks-mcp",
   "title": "SolidWorks MCP",
-  "description": "Drive SolidWorks 2026 on Windows: sketches, extrusions, measurements, exports, cable-duct tools.",
+  "description": "Drive SolidWorks 2026 on Windows: sketches, features, sheet metal, assemblies, drawings, exports.",
   "repository": {
     "url": "https://github.com/yanv022/solidworks-mcp",
     "source": "github"
   },
   "websiteUrl": "https://github.com/yanv022/solidworks-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/yanv022/solidworks-mcp/releases/download/v0.5.0/solidworks-mcp-0.5.0.mcpb",
-      "version": "0.5.0",
-      "fileSha256": "7f7912c847f4ba4c95a18e5645848747c66ece21449d5fec7f9188f69e511172",
+      "identifier": "https://github.com/yanv022/solidworks-mcp/releases/download/v0.6.0/solidworks-mcp-0.6.0.mcpb",
+      "version": "0.6.0",
+      "fileSha256": "baad87ac225713f15b42a71af7f8f660ef2d3ce8da93fe94da97391603a90c6e",
       "transport": {
         "type": "stdio"
       }

@@ -100,7 +100,12 @@ def standard_plane(model: Any, name: str) -> Any:
 
 
 def last_feature(model: Any) -> Any:
-    return cast(model.FeatureByPositionReverse(0), "IFeature")
+    """Zuletzt angelegtes Feature. Die Abwicklung eines Blechteils steht immer am Ende des Baums und wird übersprungen."""
+    for i in range(3):
+        feat = cast(model.FeatureByPositionReverse(i), "IFeature")
+        if feat is None or feat.GetTypeName2() != "FlatPattern":
+            return feat
+    return None
 
 
 UPLOAD_DIR = os.path.join(OUT_DIR, "uploads")
@@ -128,6 +133,8 @@ def resolve_out_path(path: str) -> str:
     """Relative Pfade landen in ./out, Ordner werden angelegt."""
     if not os.path.isabs(path):
         path = os.path.join(ensure_out_dir(), path)
+    # einheitliche Trenner: SolidWorks hält 'a/b.x' und 'a\b.x' sonst für zwei Dateien
+    path = os.path.normpath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     return path
 

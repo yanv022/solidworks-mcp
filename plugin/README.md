@@ -55,17 +55,17 @@ All lengths are in millimetres. Exported files are saved in `Documents\DuctForge
 
 Session (`sw_status`, `new_part`, `open_document`, `save_document`, `close_document`, `rebuild`, `screenshot`,
 `set_camera`, `set_appearance`, `list_documents`), inspection (`get_feature_tree`, `get_mass_properties`,
-`get_bounding_box`, `list_dimensions`, `set_dimension`), modelling (sketches on standard, offset or inclined planes or on model faces, lines, rectangles, circles, arcs,
+`get_bounding_box`, `list_dimensions`, `set_dimension`), modelling (sketches on standard, offset or inclined planes or on model faces, lines, rectangles, circles, arcs with driving dimensions,
 `extrude_boss`, `extrude_cut`, `revolve_boss`, `revolve_cut`; colours per part or per feature), features
-(`edge_feature` for fillets and chamfers, `mirror_feature`, `pattern`, `shell`, `material`, `delete_feature`, `sweep`, `loft`, `rib`, `hole` for ISO holes), assemblies (`new_assembly`, `component`, `mate`),
+(`edge_feature` for fillets and chamfers, `mirror_feature`, `pattern`, `shell`, `material`, `delete_feature`, `sweep`, `loft`, `rib`, `hole` for ISO holes), sheet metal (`sheet_metal`: base flange, edge flanges, hems, flatten, flat-pattern DXF), assemblies (`new_assembly`, `component`, `mate`), drawings (`create_drawing`),
 export (`export_file`), ducts (`list_duct_presets`, `create_duct`, `create_end_cap`, `create_bend`,
 `derive_extrusion_die`) and reference files (`list_sources`, `analyze_source`, `source_images`, `source_profile`,
 `build_from_source`). Tool descriptions are in German; requests work in any language.
 
 ## Limits
 
-Models are concepts, not production-ready parts: duct sizes are guide values, not manufacturer data. There are no
-drawings yet, and no arbitrary code execution inside SOLIDWORKS.
+Models are concepts, not production-ready parts: duct sizes are guide values, not manufacturer data. Drawings carry only the
+dimensions stored in the model. There is no arbitrary code execution inside SOLIDWORKS.
 
 ## Support and licence
 

@@ -63,37 +63,74 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool()
     def sketch_add_arc(cx: float, cy: float, x0: float, y0: float, x1: float, y1: float,
-                       clockwise: bool = False) -> str:
+                       clockwise: bool = False, dimension: bool = True) -> str:
         """Kreisbogen in der offenen Skizze: Mittelpunkt (cx, cy), von (x0, y0) nach (x1, y1), gegen den
         Uhrzeigersinn (clockwise=False) oder im Uhrzeigersinn. Beide Punkte gleich weit vom Mittelpunkt.
+        dimension=True bemaßt den Radius.
         Beispiel Kugel r=20 um (0, 50): Bogen cx=0, cy=50 von (0, 30) nach (0, 70), dazu Linie (0,30)-(0,70)
         und Mittellinie auf x=0, dann revolve_boss."""
 
         def job(app: Any) -> str:
-            cad.arc(active_model(app), cx, cy, x0, y0, x1, y1, clockwise)
-            return "Bogen"
+            model = active_model(app)
+            seg = cad.arc(model, cx, cy, x0, y0, x1, y1, clockwise)
+            if not dimension:
+                return "Bogen"
+            mx, my = (x0 + x1) / 2 - cx, (y0 + y1) / 2 - cy
+            d = max((mx * mx + my * my) ** 0.5, 1e-9)
+            r = ((x0 - cx) ** 2 + (y0 - cy) ** 2) ** 0.5
+            sign = -1 if clockwise else 1
+            n = cad.dimension(app, model, [(seg, cx + mx / d * r * 1.3 * sign, cy + my / d * r * 1.3 * sign)])
+            return f"Bogen, {n} Maß"
 
         return bridge.run(job)
 
     @mcp.tool()
-    def sketch_add_polyline(points: list[list[float]], closed: bool = True) -> str:
-        """Linienzug in der offenen Skizze. points = [[x,y], ...] in mm."""
+    def sketch_add_polyline(points: list[list[float]], closed: bool = True, dimension: bool = False) -> str:
+        """Linienzug in der offenen Skizze. points = [[x,y], ...] in mm. dimension=True bemaßt jede Linie mit ihrer
+        Länge (für Zeichnungen und set_dimension) und hält waagrechte/senkrechte Linien in ihrer Richtung."""
 
         def job(app: Any) -> str:
             if len(points) < 2 or any(len(p) != 2 for p in points):
                 raise ValueError("points braucht mindestens zwei [x, y]-Paare.")
-            n = cad.polyline(active_model(app), [(p[0], p[1]) for p in points], closed)
-            return f"{n} Linien"
+            model = active_model(app)
+            pts = [(p[0], p[1]) for p in points]
+            segs = cad.polyline(model, pts, closed)
+            if not dimension:
+                return f"{len(segs)} Linien"
+            cad.hv_relations(model, [(seg, pts[i], pts[(i + 1) % len(pts)]) for i, seg in enumerate(segs)])
+            cx = sum(p[0] for p in pts) / len(pts)
+            cy = sum(p[1] for p in pts) / len(pts)
+            items = []
+            for i, seg in enumerate(segs):
+                (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % len(pts)]
+                mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+                # Maßtext etwas außerhalb der Linienmitte (vom Schwerpunkt weg)
+                dx, dy = mx - cx, my - cy
+                d = max((dx * dx + dy * dy) ** 0.5, 1e-9)
+                off = 0.15 * max(abs(x2 - x1), abs(y2 - y1), 10.0)
+                items.append((seg, mx + dx / d * off, my + dy / d * off))
+            n = cad.dimension(app, model, items)
+            return f"{len(segs)} Linien, {n} Maße"
 
         return bridge.run(job)
 
     @mcp.tool()
-    def sketch_add_rectangle(x0: float, y0: float, x1: float, y1: float) -> str:
-        """Rechteck (Eckpunkte in mm) in der offenen Skizze."""
+    def sketch_add_rectangle(x0: float, y0: float, x1: float, y1: float, dimension: bool = True) -> str:
+        """Rechteck (Eckpunkte in mm) in der offenen Skizze. dimension=True bemaßt Breite und Höhe (erscheinen in
+        Zeichnungen, änderbar mit set_dimension)."""
 
         def job(app: Any) -> str:
-            cad.rectangle(active_model(app), x0, y0, x1, y1)
-            return "Rechteck"
+            model = active_model(app)
+            segs = cad.rectangle(model, x0, y0, x1, y1)
+            if not dimension:
+                return "Rechteck"
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            cad.hv_relations(model, [(seg, corners[i], corners[(i + 1) % 4]) for i, seg in enumerate(segs)])
+            lo_y, hi_x = min(y0, y1), max(x0, x1)
+            gap = 0.12 * max(abs(x1 - x0), abs(y1 - y0), 10.0)
+            # segs: unten (x0,y0)-(x1,y0), rechts (x1,y0)-(x1,y1)
+            n = cad.dimension(app, model, [(segs[0], (x0 + x1) / 2, lo_y - gap), (segs[1], hi_x + gap, (y0 + y1) / 2)])
+            return f"Rechteck, {n} Maße"
 
         return bridge.run(job)
 
@@ -218,12 +255,16 @@ def register(mcp: FastMCP) -> None:
         return bridge.run(job)
 
     @mcp.tool()
-    def sketch_add_circle(cx: float, cy: float, radius: float) -> str:
-        """Kreis (Mittelpunkt und Radius in mm) in der offenen Skizze."""
+    def sketch_add_circle(cx: float, cy: float, radius: float, dimension: bool = True) -> str:
+        """Kreis (Mittelpunkt und Radius in mm) in der offenen Skizze. dimension=True bemaßt den Durchmesser."""
 
         def job(app: Any) -> str:
-            cad.circle(active_model(app), cx, cy, radius)
-            return "Kreis"
+            model = active_model(app)
+            seg = cad.circle(model, cx, cy, radius)
+            if not dimension:
+                return "Kreis"
+            n = cad.dimension(app, model, [(seg, cx + radius * 1.4, cy + radius * 1.4)])
+            return f"Kreis, {n} Maß"
 
         return bridge.run(job)
 

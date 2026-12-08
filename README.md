@@ -80,15 +80,17 @@ Start SolidWorks (or let the server start it), then ask for example:
 
 Exported files land in the `out/` folder of the project. All lengths are in millimetres.
 
-## Tools (53)
+## Tools (55)
 
 | Group | Tools |
 |---|---|
 | Session | `sw_status`, `list_documents`, `new_part`, `open_document`, `save_document`, `close_document`, `rebuild`, `screenshot`, `set_camera`, `set_appearance` (whole part or one feature) |
 | Inspect / edit | `get_feature_tree`, `get_mass_properties`, `get_bounding_box`, `list_dimensions`, `set_dimension` |
-| Modelling | `sketch_begin` (standard, offset or inclined plane, or a model face), `sketch_add_polyline`, `sketch_add_polyline_array`, `sketch_add_rectangle`, `sketch_add_rectangle_array`, `sketch_add_circle`, `sketch_add_circle_array`, `sketch_add_arc`, `sketch_add_centerline`, `sketch_end`, `extrude_boss`, `extrude_cut`, `revolve_boss`, `revolve_cut` |
+| Modelling | `sketch_begin` (standard, offset or inclined plane, or a model face), `sketch_add_polyline`, `sketch_add_polyline_array`, `sketch_add_rectangle`, `sketch_add_rectangle_array`, `sketch_add_circle`, `sketch_add_circle_array`, `sketch_add_arc`, `sketch_add_centerline`, `sketch_end`, `extrude_boss`, `extrude_cut`, `revolve_boss`, `revolve_cut` (rectangles, circles and arcs get driving dimensions, editable with `set_dimension`) |
 | Features | `edge_feature` (fillet or chamfer), `mirror_feature`, `pattern` (linear or circular), `shell`, `material` (list or set), `delete_feature`, `sweep`, `loft`, `rib`, `hole` (ISO hole wizard: simple, counterbore, countersink, tapped) |
 | Assemblies | `new_assembly`, `component` (insert, list, move, fix, float, delete), `mate` (coincident, concentric, parallel, perpendicular, tangent, distance, angle, lock) |
+| Sheet metal | `sheet_metal`: base flange from a closed sketch (plate) or an open polyline (L, U, Z profile), edge flanges and hems on picked edges, flatten/fold, flat-pattern DXF with bend lines |
+| Drawings | `create_drawing` (ISO/DIN or ANSI projection, A4–A0 with title block, three views + isometric, automatic scale, model dimensions and hole callouts; saved as .slddrw) |
 | Export | `export_file` (step, stl, iges, parasolid, png, pdf, dxf) |
 | Ducts | `list_duct_presets`, `create_duct`, `create_end_cap`, `create_bend`, `derive_extrusion_die` |
 | Reference files | `list_sources`, `analyze_source`, `source_images`, `source_profile`, `build_from_source` |
@@ -124,8 +126,13 @@ the browser. Never paste a key into an issue, a commit or `.env.example`.
 ## Limits
 
 - Concept models, not production-ready: duct dimensions are guide values, not manufacturer data.
-- No drawings yet; no arbitrary API code execution. Assemblies cover inserting saved parts and the basic mates;
+- No arbitrary API code execution.
+- Drawings carry the dimensions stored in the model: rectangles (width, height), circles (diameter), arcs (radius),
+  polylines when `dimension=True`, extrusion depths, fillets and holes. Positions between sketch elements are not
+  dimensioned; add those in SolidWorks. Assemblies cover inserting saved parts and the basic mates;
   no gears, cams, exploded views or interference check.
+- Sheet metal: base flange, straight edge flanges and hems; no miter flanges, sketched bends, forming tools or
+  gauge tables.
 - Edges and faces are picked by a point that lies exactly on them (or all edges of a feature, or a standard plane);
   patterns and mirrors use the model axes and standard planes.
 - A failed extrude, cut or revolve removes the sketch it consumed, so no loose sketches stay in the tree.

@@ -61,12 +61,14 @@ def register(mcp: FastMCP) -> None:
         """Alle Bemaßungen der Features (Name wie 'D1@Boss-Extrude1', Wert in mm bzw. Grad)."""
 
         def job(app: Any) -> list[dict]:
-            out = []
+            out, seen = [], set()
             for feat in iter_features(active_model(app)):
                 dd = cast(feat.GetFirstDisplayDimension(), "IDisplayDimension")
                 while dd is not None:
                     dim = cast(dd.GetDimension2(0), "IDimension")
-                    out.append({"name": dim.FullName, "wert": round(dim.SystemValue * 1000, 4)})
+                    if dim.FullName not in seen:  # Skizzenmaße erscheinen bei Skizze und Feature
+                        seen.add(dim.FullName)
+                        out.append({"name": dim.FullName, "wert": round(dim.SystemValue * 1000, 4)})
                     dd = cast(feat.GetNextDisplayDimension(dd), "IDisplayDimension")
             return out
 

@@ -133,15 +133,17 @@ anderen Tabs, violetter Stern). Der Chat läuft also neben dem Modell; die KI ba
   ist **nicht getestet** (sonst „Im Browser öffnen“). Windows muss Desktop-Apps den Mikrofonzugriff erlauben.
   Beim Neubau der DLL muss SolidWorks geschlossen sein. Studentenversion: nicht für kommerziellen Einsatz.
 
-## Tools (53)
+## Tools (55)
 
 | Gruppe | Tools |
 |---|---|
 | Sitzung | `sw_status`, `list_documents`, `new_part`, `open_document`, `save_document`, `close_document`, `rebuild`, `screenshot`, `set_camera`, `set_appearance` |
 | Auslesen/Ändern | `get_feature_tree`, `get_mass_properties`, `get_bounding_box`, `list_dimensions`, `set_dimension` |
-| Modellieren | `sketch_begin` (Standard-, versetzte, geneigte Ebene oder Modellfläche), `sketch_add_polyline`, `sketch_add_polyline_array`, `sketch_add_rectangle`, `sketch_add_rectangle_array`, `sketch_add_circle`, `sketch_add_circle_array`, `sketch_add_arc`, `sketch_add_centerline`, `sketch_end`, `extrude_boss`, `extrude_cut`, `revolve_boss`, `revolve_cut` |
+| Modellieren | `sketch_begin` (Standard-, versetzte, geneigte Ebene oder Modellfläche), `sketch_add_polyline`, `sketch_add_polyline_array`, `sketch_add_rectangle`, `sketch_add_rectangle_array`, `sketch_add_circle`, `sketch_add_circle_array`, `sketch_add_arc`, `sketch_add_centerline`, `sketch_end`, `extrude_boss`, `extrude_cut`, `revolve_boss`, `revolve_cut` (Rechtecke, Kreise und Bögen werden bemaßt und sind mit `set_dimension` änderbar) |
 | Features | `edge_feature` (Verrundung/Fase), `mirror_feature`, `pattern` (linear/kreisförmig), `shell`, `material` (auflisten/zuweisen), `delete_feature`, `sweep`, `loft`, `rib`, `hole` (ISO-Bohrungsassistent: einfach, Senkung, Kegelsenkung, Gewinde) |
 | Baugruppen | `new_assembly`, `component` (einfügen, auflisten, verschieben, fixieren, lösen, löschen), `mate` (deckungsgleich, konzentrisch, parallel, senkrecht, tangential, Abstand, Winkel, starr) |
+| Blech | `sheet_metal`: Basislasche aus geschlossener Skizze (Platte) oder offenem Linienzug (L-, U-, Z-Profil), Kantenlaschen und Säume an gewählten Kanten, Abwickeln/Zurückbiegen, DXF der Abwicklung mit Biegelinien |
+| Zeichnungen | `create_drawing` (Projektionsmethode 1 nach ISO/DIN oder 3 nach ANSI, A4–A0 mit Schriftfeld, drei Ansichten + Isometrie, automatischer Maßstab, Modellbemaßungen und Bohrungsbeschriftungen; als .slddrw gespeichert) |
 | Export | `export_file` (step, stl, iges, parasolid, png, pdf, dxf) – Dateien landen in `out/` |
 | Kanäle | `list_duct_presets`, `create_duct`, `create_end_cap`, `create_bend`, `derive_extrusion_die` |
 | Vorlagen | `list_sources`, `analyze_source`, `source_images`, `source_profile`, `build_from_source` |
@@ -156,8 +158,13 @@ Produktseite nennt keine vollständigen Querschnitte.
 - Zubehör: Endstück und flacher 90°-Bogen. Innen-/Außenecken, T-Stücke und Winkel-Deckel gibt es nicht.
 - Extrusionswerkzeug: nur eine Düsenplatte mit Profil-Durchbruch (Aufmaß in %), Bohrbild; kein Dorn, keine
   Einlaufgeometrie, keine Fase/Verrundung. Konzeptmodell, nicht fertigungsreif.
-- Keine Zeichnungsableitung, keine freie API-Code-Ausführung. Baugruppen: gespeicherte Teile einfügen und
+- Keine freie API-Code-Ausführung.
+- Zeichnungen übernehmen die im Modell gespeicherten Maße: Rechtecke (Breite, Höhe), Kreise (Durchmesser), Bögen
+  (Radius), Linienzüge mit `dimension=True`, Tiefen, Verrundungen, Bohrungen. Lagemaße zwischen Skizzenelementen
+  fehlen und werden in SolidWorks ergänzt. Baugruppen: gespeicherte Teile einfügen und
   Standardverknüpfungen; keine Zahnrad-/Kurvenverknüpfungen, Explosionsansichten oder Kollisionsprüfung.
+- Blech: Basislasche, gerade Kantenlaschen und Säume; keine Gehrungslaschen, skizzierten Biegungen, Umformwerkzeuge
+  oder Blechdickentabellen.
 - Vorlagen: `build_from_source` nur für Strangprofile; kein Import von STEP/STL in SolidWorks (bewusst: Vorlagen sind
   Quellen, keine Bearbeitungsobjekte). Blender-Szenen: nur sichtbare Mesh-Objekte, Einheit laut Szene.
 - Nach Änderungen an Paketen: `uv sync` schlägt fehl, solange ein MCP-Server (Claude Code/Desktop) die Datei

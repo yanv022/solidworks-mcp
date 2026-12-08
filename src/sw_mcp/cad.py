@@ -137,22 +137,84 @@ def end_sketch(model: Any) -> str:
     return feat.Name
 
 
-def polyline(model: Any, pts: Sequence[Point], closed: bool = True) -> int:
+def polyline(model: Any, pts: Sequence[Point], closed: bool = True) -> list[Any]:
+    """Linienzug; gibt die Skizzensegmente zurück (für Bemaßungen)."""
     sm = sketch_mgr(model)
     n = len(pts)
     count = n if closed else n - 1
+    segs = []
     for i in range(count):
         (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
-        sm.CreateLine(mm(x1), mm(y1), 0.0, mm(x2), mm(y2), 0.0)
+        segs.append(sm.CreateLine(mm(x1), mm(y1), 0.0, mm(x2), mm(y2), 0.0))
+    return segs
+
+
+def rectangle(model: Any, x0: float, y0: float, x1: float, y1: float) -> list[Any]:
+    return polyline(model, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+
+
+def circle(model: Any, cx: float, cy: float, radius: float) -> Any:
+    return sketch_mgr(model).CreateCircleByRadius(mm(cx), mm(cy), 0.0, mm(radius))
+
+
+# --- Skizzenbemaßung --------------------------------------------------------------------------------------------------
+
+INPUT_DIM_ON_CREATE = 10  # swInputDimValOnCreate: sonst öffnet AddDimension2 einen Eingabedialog und blockiert
+
+
+def _sketch_to_model(model: Any, x: float, y: float) -> tuple[float, float, float]:
+    """Skizzenpunkt (mm) -> Modellkoordinaten (m), für die Position des Maßtexts."""
+    f = sketch_frame(model)
+    o, ax, ay = f["ursprung_mm"], f["x_achse"], f["y_achse"]
+    return tuple(mm(o[i] + x * ax[i] + y * ay[i]) for i in range(3))
+
+
+def hv_relations(model: Any, lines: Sequence[tuple[Any, Point, Point]]) -> int:
+    """Waagrecht-/Senkrecht-Beziehungen für achsparallele Linien, damit sie beim Ändern einer Bemaßung nicht kippen."""
+    sm = sketch_mgr(model)
+    add_db = sm.AddToDB
+    sm.AddToDB = False
+    count = 0
+    try:
+        for seg, (x1, y1), (x2, y2) in lines:
+            if seg is None:
+                continue
+            kind = "sgHORIZONTAL2D" if abs(y1 - y2) < 1e-9 else "sgVERTICAL2D" if abs(x1 - x2) < 1e-9 else None
+            if kind is None:
+                continue
+            model.ClearSelection2(True)
+            if cast(seg, "ISketchSegment").Select4(False, None):
+                model.SketchAddConstraints(kind)
+                count += 1
+    finally:
+        model.ClearSelection2(True)
+        sm.AddToDB = add_db
     return count
 
 
-def rectangle(model: Any, x0: float, y0: float, x1: float, y1: float) -> None:
-    polyline(model, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-
-
-def circle(model: Any, cx: float, cy: float, radius: float) -> None:
-    sketch_mgr(model).CreateCircleByRadius(mm(cx), mm(cy), 0.0, mm(radius))
+def dimension(app: Any, model: Any, items: Sequence[tuple[Any, float, float]]) -> int:
+    """Bemaßt Skizzensegmente: items = [(segment, text_x, text_y), ...] mit Textposition in Skizzen-mm.
+    Linien bekommen ihre Länge, Kreise den Durchmesser, Bögen den Radius. Gibt die Zahl der Maße zurück."""
+    old = app.GetUserPreferenceToggle(INPUT_DIM_ON_CREATE)
+    app.SetUserPreferenceToggle(INPUT_DIM_ON_CREATE, False)
+    sm = sketch_mgr(model)
+    add_db = sm.AddToDB
+    sm.AddToDB = False
+    count = 0
+    try:
+        for seg, tx, ty in items:
+            if seg is None:
+                continue
+            model.ClearSelection2(True)
+            if not cast(seg, "ISketchSegment").Select4(False, None):
+                continue
+            if model.AddDimension2(*_sketch_to_model(model, tx, ty)) is not None:
+                count += 1
+    finally:
+        model.ClearSelection2(True)
+        sm.AddToDB = add_db
+        app.SetUserPreferenceToggle(INPUT_DIM_ON_CREATE, old)
+    return count
 
 
 def centerline(model: Any, x0: float, y0: float, x1: float, y1: float) -> None:
@@ -214,7 +276,7 @@ def revolve(model: Any, angle_deg: float, *, reverse: bool = False, cut: bool = 
     return feat.Name
 
 
-def arc(model: Any, cx: float, cy: float, x0: float, y0: float, x1: float, y1: float, clockwise: bool = False) -> None:
+def arc(model: Any, cx: float, cy: float, x0: float, y0: float, x1: float, y1: float, clockwise: bool = False) -> Any:
     """Kreisbogen um (cx, cy) von (x0, y0) nach (x1, y1)."""
     import math
     r0, r1 = math.hypot(x0 - cx, y0 - cy), math.hypot(x1 - cx, y1 - cy)
@@ -224,6 +286,7 @@ def arc(model: Any, cx: float, cy: float, x0: float, y0: float, x1: float, y1: f
                                       -1 if clockwise else 1)
     if seg is None:
         raise RuntimeError("Bogen konnte nicht erzeugt werden.")
+    return seg
 
 
 def color_values(red: float, green: float, blue: float, glossy: float) -> list[float]:
