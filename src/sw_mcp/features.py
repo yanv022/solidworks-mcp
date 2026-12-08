@@ -277,3 +277,114 @@ def set_material(model: Any, name: str, database: str | None = None) -> dict:
         if got == name:
             return {"material": name, "datenbank": db}
     raise ValueError(f"Material '{name}' nicht gefunden. Namen mit list_materials suchen (genaue Schreibweise).")
+
+
+# --- Phase 2: Austragen entlang Pfad, Loft, Rippe, Bohrung ------------------------------------------------------------
+
+MARK_PROFILE, MARK_PATH = 1, 4
+SEL_FACES = 2  # swSelFACES
+
+
+def _new_feature_or_fail(model: Any, before: str, what: str) -> str:
+    feat = last_feature(model)
+    model.ClearSelection2(True)
+    if feat is None or feat.Name == before:
+        raise RuntimeError(what)
+    return feat.Name
+
+
+def _select_sketch(model: Any, name: str, mark: int) -> None:
+    feat = find_feature(model, name)
+    if feat.GetTypeName2() not in ("ProfileFeature", "3DProfileFeature"):
+        raise ValueError(f"'{name}' ist keine Skizze.")
+    if not feat.Select2(True, mark):
+        raise RuntimeError(f"Skizze '{name}' konnte nicht ausgewählt werden.")
+
+
+def sweep(model: Any, profile: str, path: str, cut: bool = False, merge: bool = True) -> str:
+    model.ClearSelection2(True)
+    _select_sketch(model, profile, MARK_PROFILE)
+    _select_sketch(model, path, MARK_PATH)
+    fm = feat_mgr(model)
+    if cut:
+        feat = fm.InsertCutSwept5(False, True, 0, 0, False, 0, 0, False, 0.0, 0.0, 0, 0, True, True, 0.0, True,
+                                  0, True, False, False, 0.0, 0)
+    else:
+        feat = fm.InsertProtrusionSwept4(False, True, 0, 0, False, 0, 0, False, 0.0, 0.0, 0, 0, merge, True, True,
+                                         0.0, True, False, 0.0, 0)
+    return _done(model, feat, "Austragen entlang Pfad (Profil geschlossen und am Pfadanfang, Pfad offen und ohne "
+                              "Knicke enger als das Profil?)")
+
+
+def loft(model: Any, profiles: Sequence[str], cut: bool = False, merge: bool = True) -> str:
+    if len(profiles) < 2:
+        raise ValueError("Mindestens zwei Profilskizzen angeben.")
+    model.ClearSelection2(True)
+    for name in profiles:
+        _select_sketch(model, name, MARK_PROFILE)
+    fm = feat_mgr(model)
+    if cut:
+        feat = fm.InsertCutBlend(False, True, False, 1.0, 0, 0, False, 0.0, 0.0, 0, True, True)
+    else:
+        feat = fm.InsertProtrusionBlend2(False, True, False, 1.0, 0, 0, 1.0, 1.0, True, True, False, 0.0, 0.0, 0,
+                                         merge, True, True, 0)
+    return _done(model, feat, "Loft fehlgeschlagen (Profile geschlossen, auf verschiedenen Ebenen, in sinnvoller "
+                              "Reihenfolge?)")
+
+
+def rib(model: Any, sketch: str, thickness: float, two_sided: bool = True, flip: bool = False) -> str:
+    before = last_feature(model).Name
+    model.ClearSelection2(True)
+    _select_sketch(model, sketch, 0)
+    feat_mgr(model).InsertRib(two_sided, False, mm(thickness), 0, flip, False, False, 0.0, False, False)
+    return _new_feature_or_fail(model, before, "Rippe fehlgeschlagen (offene Linie, die zwischen Wänden liegt? "
+                                               "Sonst flip=True versuchen).")
+
+
+HOLE_KINDS = {"simple": 2, "counterbore": 0, "countersink": 1, "tapped": 4}
+STANDARD_ISO = 8
+FASTENER_ISO = {"simple": 143, "counterbore": 139, "countersink": 141, "tapped": 147}  # Bohrer, Zylinderkopf,
+# Senkkopf, Gewindebohrung
+
+
+def _select_face_at(model: Any, p: Point3) -> None:
+    """Fläche am Punkt so auswählen, dass SolidWorks den Punkt kennt (Bohrungsposition): Strahl entlang der
+    Flächennormalen, unabhängig von der Ansicht."""
+    face = cast(pick(model, "FACE", p), "IFace2")
+    n = face.Normal
+    if not n or abs(n[0]) + abs(n[1]) + abs(n[2]) < 1e-9:
+        raise ValueError(f"Fläche bei {list(p)} ist nicht eben.")
+    x, y, z = (mm(v) for v in p)
+    d = 0.001
+    if not ext(model).SelectByRay(x + n[0] * d, y + n[1] * d, z + n[2] * d, -n[0], -n[1], -n[2], 0.0002, SEL_FACES,
+                                  False, 0, 0):
+        raise RuntimeError(f"Fläche bei {list(p)} konnte nicht gewählt werden.")
+
+
+def hole(model: Any, kind: str, size: str, points: Sequence[Point3], depth: float | None = None) -> list[str]:
+    if kind not in HOLE_KINDS:
+        raise ValueError(f"kind muss eines von {', '.join(HOLE_KINDS)} sein.")
+    if not points:
+        raise ValueError("Mindestens einen Punkt angeben.")
+    s = size.strip().upper()
+    diameter = -1.0
+    end, dep = (1, 0.0) if depth is None else (0, mm(depth))
+    if kind == "simple":
+        try:
+            d = float(s.lstrip("ØM").replace(",", "."))
+        except ValueError:
+            raise ValueError("Bei kind='simple' size als Durchmesser in mm angeben, z. B. '5' oder '6.6'.") from None
+        s, diameter = f"Ø{d:.1f}", mm(d)
+        if depth is None:  # Durchgang klappt beim einfachen Loch nur als Sackloch, das tiefer als das Teil ist
+            end, dep = 0, 10.0
+    names = []
+    for p in points:
+        before = last_feature(model).Name
+        model.ClearSelection2(True)
+        _select_face_at(model, p)
+        feat_mgr(model).HoleWizard5(HOLE_KINDS[kind], STANDARD_ISO, FASTENER_ISO[kind], s, end, diameter, dep, -1.0,
+                                    -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, "",
+                                    False, True, True, True, True, False)
+        names.append(_new_feature_or_fail(model, before, f"Bohrung {kind} {size} bei {list(p)} fehlgeschlagen "
+                                                         "(Größe nach ISO, z. B. M6; Punkt auf ebener Fläche?)."))
+    return names

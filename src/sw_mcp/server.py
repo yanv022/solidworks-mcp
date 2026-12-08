@@ -25,7 +25,7 @@ Extrusionswerkzeug gibt es fertige Tools (create_duct, create_end_cap, create_be
 sketch_begin kann Ebenen versetzen (offset_mm) und neigen (angle_deg + axis); set_appearance(feature=...) färbt
 einzelne Features; sketch_begin(face_point=[x,y,z]) skizziert auf einer Modellfläche.
 Nachbearbeitung: edge_feature (Verrundung/Fase, Kanten per Feature oder Punkt), mirror_feature, pattern
-(linear/circular), shell, material (list/set), delete_feature. Feature-Namen liefert get_feature_tree. Export mit export_file (step, stl, ...). Dateien landen im Ausgabeordner (Pfad steht in der Antwort).
+(linear/circular), shell, material (list/set), delete_feature, sweep, loft, rib, hole (ISO-Bohrungen). Feature-Namen liefert get_feature_tree. Export mit export_file (step, stl, ...). Dateien landen im Ausgabeordner (Pfad steht in der Antwort).
 Hochgeladene Quellen (Bild, PDF, STL, STEP, Blender) dienen als VORLAGE und werden nicht in SolidWorks geöffnet:
 list_sources -> analyze_source -> source_images/source_profile ansehen -> mit den Modellier-Tools nachbauen
 (bei Strangprofilen direkt build_from_source). Danach Maße/Volumen gegen die Quelle prüfen.
@@ -71,6 +71,10 @@ TOOL_META: dict[str, tuple[str, str]] = {
     "pattern": ("Linear or circular pattern", "add"),
     "shell": ("Shell part", "destructive"),
     "material": ("List or set material", "add"),
+    "sweep": ("Sweep along path", "add"),
+    "loft": ("Loft between profiles", "add"),
+    "rib": ("Rib", "add"),
+    "hole": ("Hole wizard", "add"),
     "export_file": ("Export file", "destructive"),
     "list_duct_presets": ("List duct presets", "read"),
     "create_duct": ("Create duct", "add"),

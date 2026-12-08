@@ -1,4 +1,5 @@
-"""Features auf bestehender Geometrie: löschen, Kanten (Verrundung/Fase), Spiegeln, Muster, Wandung, Material.
+"""Features auf bestehender Geometrie: löschen, Kanten (Verrundung/Fase), Spiegeln, Muster, Wandung, Material,
+Austragen entlang Pfad, Loft, Rippe, Bohrungen.
 Verwandte Funktionen sind in je einem Tool mit `kind`/`action` gebündelt, damit die Tool-Liste kurz bleibt."""
 from __future__ import annotations
 
@@ -88,3 +89,33 @@ def register(mcp: FastMCP) -> None:
         if not name:
             raise ValueError("name angeben.")
         return bridge.run(lambda app: features.set_material(active_model(app), name, database))
+
+    @mcp.tool()
+    def sweep(profile_sketch: str, path_sketch: str, cut: bool = False, merge: bool = True) -> str:
+        """Austragen entlang Pfad (Rohre, Griffe, Federn, Nuten). profile_sketch: geschlossenes Profil, quer zum
+        Pfadanfang (z. B. Kreis auf der Ebene senkrecht zum ersten Pfadsegment); path_sketch: offener Linienzug/Bögen
+        (sketch_add_polyline mit closed=False, sketch_add_arc). Beide Skizzen vorher mit sketch_end schließen und ihre
+        Namen übergeben. cut=True schneidet stattdessen aus."""
+        return bridge.run(lambda app: features.sweep(active_model(app), profile_sketch, path_sketch, cut, merge))
+
+    @mcp.tool()
+    def loft(profile_sketches: list[str], cut: bool = False, merge: bool = True) -> str:
+        """Loft: Übergang durch mehrere geschlossene Profile auf verschiedenen (z. B. versetzten) Ebenen, in dieser
+        Reihenfolge, z. B. Rechteck unten -> Kreis oben (Trichter, Adapter, Flaschenhals). cut=True schneidet aus."""
+        return bridge.run(lambda app: features.loft(active_model(app), profile_sketches, cut, merge))
+
+    @mcp.tool()
+    def rib(sketch: str, thickness_mm: float, two_sided: bool = True, flip: bool = False) -> str:
+        """Rippe aus einer offenen Linie (Skizze mit sketch_add_polyline closed=False), die zwischen bestehenden
+        Wänden liegt, z. B. Diagonale in einem L-Winkel. two_sided=True: Dicke symmetrisch zur Skizzenebene.
+        flip=True, wenn die Rippe in die falsche Richtung (ins Leere) gefüllt würde."""
+        return bridge.run(lambda app: features.rib(active_model(app), sketch, thickness_mm, two_sided, flip))
+
+    @mcp.tool()
+    def hole(kind: str, size: str, points: list[list[float]], depth_mm: float | None = None) -> list[str]:
+        """Bohrungen nach ISO (Bohrungsassistent). kind: simple (Größe als Durchmesser, z. B. '5' oder 'Ø5'),
+        counterbore (Senkung für Zylinderschraube), countersink (Kegelsenkung), tapped (Gewinde); size z. B. 'M6'.
+        points=[[x,y,z], ...] (mm) liegen genau auf ebenen Flächen; gebohrt wird senkrecht in die Fläche.
+        depth_mm=None bohrt durch alles. Je Punkt ein Feature; für Lochbilder danach pattern verwenden."""
+        k = _choice(kind, tuple(features.HOLE_KINDS), "kind")
+        return bridge.run(lambda app: features.hole(active_model(app), k, size, points, depth_mm))
