@@ -109,6 +109,21 @@ def begin_sketch(model: Any, plane: str, offset: float = 0.0, angle_deg: float =
     return sketch_frame(model)
 
 
+def begin_sketch_on_face(model: Any, point: Sequence[float]) -> dict:
+    """Skizze auf der ebenen Modellfläche, auf der point (x, y, z in mm) liegt."""
+    from .features import sketch_on_face
+    sm = sketch_mgr(model)
+    if sm.ActiveSketch is not None:
+        raise RuntimeError("Es ist bereits eine Skizze offen. Erst sketch_end aufrufen.")
+    sketch_on_face(model, point)
+    sm.InsertSketch(True)
+    if sm.ActiveSketch is None:
+        model.ClearSelection2(True)
+        raise RuntimeError("Auf dieser Fläche lässt sich keine Skizze öffnen (ist sie eben?).")
+    sm.AddToDB = True
+    return sketch_frame(model)
+
+
 def end_sketch(model: Any) -> str:
     """Schließt die Skizze, wählt sie aus und gibt ihren Namen zurück."""
     sm = sketch_mgr(model)

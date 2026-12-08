@@ -1,28 +1,52 @@
 """Allgemeine Modellier-Tools: Skizzen, Austragen, Schnitt."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from mcp.server.fastmcp import FastMCP
 
-from .. import cad
+from .. import cad, features
 from ..com_bridge import bridge
 from ..helpers import active_model
+
+
+def _feature_job(make: Callable[[Any], str]) -> Callable[[Any], str]:
+    """Austragen/Schnitt/Rotation ausführen; schlägt es fehl, wird die dafür geschlossene Skizze wieder entfernt,
+    damit keine losen Skizzen im Baum bleiben."""
+
+    def job(app: Any) -> str:
+        model = active_model(app)
+        try:
+            return make(model)
+        except Exception as exc:
+            dropped = features.drop_orphan_sketch(model)
+            if dropped:
+                raise RuntimeError(f"{exc} Die Skizze {dropped} wurde entfernt; bitte neu zeichnen.") from exc
+            raise
+
+    return job
 
 
 def register(mcp: FastMCP) -> None:
     @mcp.tool()
     def sketch_begin(plane: str = "front", offset_mm: float = 0.0, angle_deg: float = 0.0,
-                     axis: str | None = None) -> dict:
+                     axis: str | None = None, face_point: list[float] | None = None) -> dict:
         """Öffnet eine Skizze. plane: front (XY), top (XZ) oder right (YZ), alle durch den Ursprung.
         angle_deg dreht die Ebene vorher um eine Ursprungsachse, die in ihr liegt (axis: x/y für front, x/z für top,
         y/z für right), z. B. für geneigte Platten. offset_mm verschiebt die Ebene danach entlang ihrer Normalen
         (negativ = andere Seite), z. B. für ein Relief auf nur einer Seite eines Körpers.
         Antwort: Lage der Skizze im Modell (Ursprung in mm, lokale x-/y-Achse, Normale). Skizzenkoordinaten (x, y)
-        beziehen sich auf diese lokalen Achsen; Austragen läuft entlang der Normalen."""
+        beziehen sich auf diese lokalen Achsen; Austragen läuft entlang der Normalen.
+        face_point=[x, y, z] (mm, genau auf einer ebenen Modellfläche) skizziert stattdessen auf dieser Fläche, z. B.
+        für einen Zapfen oben auf einem Block; plane/offset/angle werden dann ignoriert. Die Normale zeigt aus dem
+        Material heraus, extrude_boss wächst also nach außen."""
 
         def job(app: Any) -> dict:
-            frame = cad.begin_sketch(active_model(app), plane, offset_mm, angle_deg, axis)
+            model = active_model(app)
+            if face_point is not None:
+                frame = cad.begin_sketch_on_face(model, face_point)
+            else:
+                frame = cad.begin_sketch(model, plane, offset_mm, angle_deg, axis)
             return {"skizze": "geöffnet", **frame}
 
         return bridge.run(job)
@@ -212,33 +236,33 @@ def register(mcp: FastMCP) -> None:
     def extrude_boss(depth_mm: float, midplane: bool = False, flip: bool = False, merge: bool = True) -> str:
         """Linear austragen (Material hinzufügen) mit der zuletzt geschlossenen Skizze.
         midplane=True trägt symmetrisch zur Skizzenebene aus, merge=False erzeugt einen separaten Körper."""
-        return bridge.run(
-            lambda app: cad.extrude(active_model(app), depth_mm, midplane=midplane, flip=flip, merge=merge))
+        return bridge.run(_feature_job(
+            lambda model: cad.extrude(model, depth_mm, midplane=midplane, flip=flip, merge=merge)))
 
     @mcp.tool()
     def revolve_boss(angle_deg: float = 360.0, reverse: bool = False, merge: bool = True) -> str:
         """Rotations-Aufsatz mit der zuletzt geschlossenen Skizze um ihre Mittellinie (sketch_add_centerline).
         Für Kugeln, Kuppeln, Räder, Wellen. Profile geschlossen und ganz auf einer Seite der Mittellinie.
         merge=False erzeugt einen separaten Körper."""
-        return bridge.run(lambda app: cad.revolve(active_model(app), angle_deg, reverse=reverse, merge=merge))
+        return bridge.run(_feature_job(lambda model: cad.revolve(model, angle_deg, reverse=reverse, merge=merge)))
 
     @mcp.tool()
     def revolve_cut(angle_deg: float = 360.0, reverse: bool = False) -> str:
         """Rotations-Schnitt mit der zuletzt geschlossenen Skizze um ihre Mittellinie, z. B. Rillen, Einstiche,
         Hohlkugeln."""
-        return bridge.run(lambda app: cad.revolve(active_model(app), angle_deg, reverse=reverse, cut=True))
+        return bridge.run(_feature_job(lambda model: cad.revolve(model, angle_deg, reverse=reverse, cut=True)))
 
     @mcp.tool()
     def extrude_cut(depth_mm: float | None = None, through_all: bool = False, midplane: bool = False,
                     flip: bool = False) -> str:
         """Linear ausschneiden mit der zuletzt geschlossenen Skizze: entweder depth_mm oder through_all=True (beidseitig)."""
 
-        def job(app: Any) -> str:
-            model = active_model(app)
+        if not through_all and depth_mm is None:
+            raise ValueError("depth_mm oder through_all angeben.")
+
+        def make(model: Any) -> str:
             if through_all:
                 return cad.cut_through_all(model)
-            if depth_mm is None:
-                raise ValueError("depth_mm oder through_all angeben.")
             return cad.cut_blind(model, depth_mm, midplane=midplane, flip=flip)
 
-        return bridge.run(job)
+        return bridge.run(_feature_job(make))

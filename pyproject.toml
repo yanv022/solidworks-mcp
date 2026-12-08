@@ -1,6 +1,6 @@
 [project]
 name = "sw-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "MCP server that drives SolidWorks 2026 over COM, with duct tools and an optional NVIDIA NIM web UI"
 readme = "README.md"
 license = { text = "MIT" }

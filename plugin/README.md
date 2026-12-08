@@ -55,8 +55,9 @@ All lengths are in millimetres. Exported files are saved in `Documents\DuctForge
 
 Session (`sw_status`, `new_part`, `open_document`, `save_document`, `close_document`, `rebuild`, `screenshot`,
 `set_camera`, `set_appearance`, `list_documents`), inspection (`get_feature_tree`, `get_mass_properties`,
-`get_bounding_box`, `list_dimensions`, `set_dimension`), modelling (sketches on standard, offset or inclined planes, lines, rectangles, circles, arcs, `extrude_boss`,
-`extrude_cut`, `revolve_boss`, `revolve_cut`; colours per part or per feature),
+`get_bounding_box`, `list_dimensions`, `set_dimension`), modelling (sketches on standard, offset or inclined planes or on model faces, lines, rectangles, circles, arcs,
+`extrude_boss`, `extrude_cut`, `revolve_boss`, `revolve_cut`; colours per part or per feature), features
+(`edge_feature` for fillets and chamfers, `mirror_feature`, `pattern`, `shell`, `material`, `delete_feature`),
 export (`export_file`), ducts (`list_duct_presets`, `create_duct`, `create_end_cap`, `create_bend`,
 `derive_extrusion_die`) and reference files (`list_sources`, `analyze_source`, `source_images`, `source_profile`,
 `build_from_source`). Tool descriptions are in German; requests work in any language.
@@ -64,7 +65,7 @@ export (`export_file`), ducts (`list_duct_presets`, `create_duct`, `create_end_c
 ## Limits
 
 Models are concepts, not production-ready parts: duct sizes are guide values, not manufacturer data. There are no
-drawings, fillets, chamfers or shells, and no arbitrary code execution inside SOLIDWORKS.
+drawings, assemblies, sweeps or lofts yet, and no arbitrary code execution inside SOLIDWORKS.
 
 ## Support and licence
 
