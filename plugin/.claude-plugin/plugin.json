@@ -1,7 +1,7 @@
 {
   "name": "ductforge",
   "displayName": "DuctForge",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Lets Claude drive SOLIDWORKS 2026 on your Windows PC: sketches, extrusions, measurements, exports and cable-duct tools.",
   "author": {
     "name": "yanv022",
