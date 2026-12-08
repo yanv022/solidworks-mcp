@@ -12,12 +12,42 @@ from ..helpers import active_model
 
 def register(mcp: FastMCP) -> None:
     @mcp.tool()
-    def sketch_begin(plane: str = "front") -> str:
-        """Öffnet eine Skizze auf einer Standardebene (front, top, right). Maße in mm, Ursprung = (0,0)."""
+    def sketch_begin(plane: str = "front", offset_mm: float = 0.0, angle_deg: float = 0.0,
+                     axis: str | None = None) -> dict:
+        """Öffnet eine Skizze. plane: front (XY), top (XZ) oder right (YZ), alle durch den Ursprung.
+        angle_deg dreht die Ebene vorher um eine Ursprungsachse, die in ihr liegt (axis: x/y für front, x/z für top,
+        y/z für right), z. B. für geneigte Platten. offset_mm verschiebt die Ebene danach entlang ihrer Normalen
+        (negativ = andere Seite), z. B. für ein Relief auf nur einer Seite eines Körpers.
+        Antwort: Lage der Skizze im Modell (Ursprung in mm, lokale x-/y-Achse, Normale). Skizzenkoordinaten (x, y)
+        beziehen sich auf diese lokalen Achsen; Austragen läuft entlang der Normalen."""
+
+        def job(app: Any) -> dict:
+            frame = cad.begin_sketch(active_model(app), plane, offset_mm, angle_deg, axis)
+            return {"skizze": "geöffnet", **frame}
+
+        return bridge.run(job)
+
+    @mcp.tool()
+    def sketch_add_centerline(x0: float, y0: float, x1: float, y1: float) -> str:
+        """Mittellinie (Drehachse) in der offenen Skizze, für revolve_boss/revolve_cut. Genau eine pro Skizze."""
 
         def job(app: Any) -> str:
-            cad.begin_sketch(active_model(app), plane)
-            return f"Skizze auf {plane} geöffnet"
+            cad.centerline(active_model(app), x0, y0, x1, y1)
+            return "Mittellinie"
+
+        return bridge.run(job)
+
+    @mcp.tool()
+    def sketch_add_arc(cx: float, cy: float, x0: float, y0: float, x1: float, y1: float,
+                       clockwise: bool = False) -> str:
+        """Kreisbogen in der offenen Skizze: Mittelpunkt (cx, cy), von (x0, y0) nach (x1, y1), gegen den
+        Uhrzeigersinn (clockwise=False) oder im Uhrzeigersinn. Beide Punkte gleich weit vom Mittelpunkt.
+        Beispiel Kugel r=20 um (0, 50): Bogen cx=0, cy=50 von (0, 30) nach (0, 70), dazu Linie (0,30)-(0,70)
+        und Mittellinie auf x=0, dann revolve_boss."""
+
+        def job(app: Any) -> str:
+            cad.arc(active_model(app), cx, cy, x0, y0, x1, y1, clockwise)
+            return "Bogen"
 
         return bridge.run(job)
 
@@ -105,21 +135,28 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool()
     def set_appearance(red: float = 0.6, green: float = 0.62, blue: float = 0.62, show_edges: bool = False,
-                       glossy: float = 0.15) -> str:
-        """Färbt das ganze Teil ein (red/green/blue 0..1, z. B. RAL7030-Grau ≈ 0.58/0.60/0.58) und stellt die Ansicht auf
-        schattiert, mit oder ohne schwarze Kanten (show_edges). glossy 0..1 = Glanz. Für ein produktfoto-artiges Bild."""
+                       glossy: float = 0.15, feature: str | None = None) -> str:
+        """Färbt ein (red/green/blue 0..1, z. B. RAL7030-Grau ≈ 0.58/0.60/0.58) und stellt die Ansicht auf
+        schattiert, mit oder ohne schwarze Kanten (show_edges). glossy 0..1 = Glanz.
+        Ohne feature: das ganze Teil. Mit feature (Name aus extrude_boss/revolve_boss oder get_feature_tree): nur die
+        Flächen dieses Features, z. B. eine orange Frontplatte auf einem weißen Körper. Erst das ganze Teil färben,
+        dann einzelne Features."""
 
         def job(app: Any) -> str:
             model = active_model(app)
             import pythoncom
             from win32com.client import VARIANT
-            values = [float(red), float(green), float(blue), 1.0, 1.0, float(glossy), 0.3, 0.0, 0.0]
-            model.MaterialPropertyValues = VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R8, values)
+            values = cad.color_values(red, green, blue, glossy)
+            done = "Farbe und Darstellung gesetzt"
+            if feature:
+                done = f"{cad.color_feature(model, feature, values)} Flächen von {feature} gefärbt"
+            else:
+                model.MaterialPropertyValues = VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R8, values)
             view = model.ActiveView
             if view is not None:
                 view.DisplayMode = 5 if show_edges else 4  # swViewDisplayMode_ShadedWithEdges / _Shaded
             model.GraphicsRedraw2()
-            return "Farbe und Darstellung gesetzt"
+            return done
 
         return bridge.run(job)
 
@@ -177,6 +214,19 @@ def register(mcp: FastMCP) -> None:
         midplane=True trägt symmetrisch zur Skizzenebene aus, merge=False erzeugt einen separaten Körper."""
         return bridge.run(
             lambda app: cad.extrude(active_model(app), depth_mm, midplane=midplane, flip=flip, merge=merge))
+
+    @mcp.tool()
+    def revolve_boss(angle_deg: float = 360.0, reverse: bool = False, merge: bool = True) -> str:
+        """Rotations-Aufsatz mit der zuletzt geschlossenen Skizze um ihre Mittellinie (sketch_add_centerline).
+        Für Kugeln, Kuppeln, Räder, Wellen. Profile geschlossen und ganz auf einer Seite der Mittellinie.
+        merge=False erzeugt einen separaten Körper."""
+        return bridge.run(lambda app: cad.revolve(active_model(app), angle_deg, reverse=reverse, merge=merge))
+
+    @mcp.tool()
+    def revolve_cut(angle_deg: float = 360.0, reverse: bool = False) -> str:
+        """Rotations-Schnitt mit der zuletzt geschlossenen Skizze um ihre Mittellinie, z. B. Rillen, Einstiche,
+        Hohlkugeln."""
+        return bridge.run(lambda app: cad.revolve(active_model(app), angle_deg, reverse=reverse, cut=True))
 
     @mcp.tool()
     def extrude_cut(depth_mm: float | None = None, through_all: bool = False, midplane: bool = False,

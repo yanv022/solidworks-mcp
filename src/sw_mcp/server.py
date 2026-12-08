@@ -19,10 +19,11 @@ from .tools import ducts, export, inspect, modeling, session, sources  # noqa: E
 
 INSTRUCTIONS = """\
 Steuert SolidWorks 2026 auf diesem Rechner. Alle Längen in mm. Ablauf: new_part -> sketch_begin -> Geometrie ->
-sketch_end -> extrude_boss/extrude_cut; danach get_bounding_box/get_mass_properties/screenshot zur Kontrolle.
+sketch_end -> extrude_boss/extrude_cut oder revolve_boss/revolve_cut (Mittellinie in der Skizze); danach get_bounding_box/get_mass_properties/screenshot zur Kontrolle.
 Für Wandkanäle (Leitungsführungs-, Verdrahtungs-, Brüstungskanal), Endstücke, Bögen und ein vereinfachtes
 Extrusionswerkzeug gibt es fertige Tools (create_duct, create_end_cap, create_bend, derive_extrusion_die).
-Export mit export_file (step, stl, ...). Dateien landen im Ausgabeordner (Pfad steht in der Antwort).
+sketch_begin kann Ebenen versetzen (offset_mm) und neigen (angle_deg + axis); set_appearance(feature=...) färbt
+einzelne Features. Export mit export_file (step, stl, ...). Dateien landen im Ausgabeordner (Pfad steht in der Antwort).
 Hochgeladene Quellen (Bild, PDF, STL, STEP, Blender) dienen als VORLAGE und werden nicht in SolidWorks geöffnet:
 list_sources -> analyze_source -> source_images/source_profile ansehen -> mit den Modellier-Tools nachbauen
 (bei Strangprofilen direkt build_from_source). Danach Maße/Volumen gegen die Quelle prüfen.
@@ -55,9 +56,13 @@ TOOL_META: dict[str, tuple[str, str]] = {
     "sketch_add_rectangle_array": ("Add rectangle pattern", "add"),
     "sketch_add_circle": ("Add circle", "add"),
     "sketch_add_circle_array": ("Add circle pattern", "add"),
+    "sketch_add_centerline": ("Add centerline", "add"),
+    "sketch_add_arc": ("Add arc", "add"),
     "sketch_end": ("End sketch", "add"),
     "extrude_boss": ("Extrude boss", "add"),
     "extrude_cut": ("Extruded cut", "destructive"),
+    "revolve_boss": ("Revolve boss", "add"),
+    "revolve_cut": ("Revolved cut", "destructive"),
     "export_file": ("Export file", "destructive"),
     "list_duct_presets": ("List duct presets", "read"),
     "create_duct": ("Create duct", "add"),

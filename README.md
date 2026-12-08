@@ -80,13 +80,13 @@ Start SolidWorks (or let the server start it), then ask for example:
 
 Exported files land in the `out/` folder of the project. All lengths are in millimetres.
 
-## Tools (36)
+## Tools (40)
 
 | Group | Tools |
 |---|---|
-| Session | `sw_status`, `list_documents`, `new_part`, `open_document`, `save_document`, `close_document`, `rebuild`, `screenshot`, `set_camera`, `set_appearance` |
+| Session | `sw_status`, `list_documents`, `new_part`, `open_document`, `save_document`, `close_document`, `rebuild`, `screenshot`, `set_camera`, `set_appearance` (whole part or one feature) |
 | Inspect / edit | `get_feature_tree`, `get_mass_properties`, `get_bounding_box`, `list_dimensions`, `set_dimension` |
-| Modelling | `sketch_begin`, `sketch_add_polyline`, `sketch_add_polyline_array`, `sketch_add_rectangle`, `sketch_add_rectangle_array`, `sketch_add_circle`, `sketch_add_circle_array`, `sketch_end`, `extrude_boss`, `extrude_cut` |
+| Modelling | `sketch_begin` (standard, offset or inclined plane), `sketch_add_polyline`, `sketch_add_polyline_array`, `sketch_add_rectangle`, `sketch_add_rectangle_array`, `sketch_add_circle`, `sketch_add_circle_array`, `sketch_add_arc`, `sketch_add_centerline`, `sketch_end`, `extrude_boss`, `extrude_cut`, `revolve_boss`, `revolve_cut` |
 | Export | `export_file` (step, stl, iges, parasolid, png, pdf, dxf) |
 | Ducts | `list_duct_presets`, `create_duct`, `create_end_cap`, `create_bend`, `derive_extrusion_die` |
 | Reference files | `list_sources`, `analyze_source`, `source_images`, `source_profile`, `build_from_source` |
@@ -123,6 +123,8 @@ the browser. Never paste a key into an issue, a commit or `.env.example`.
 
 - Concept models, not production-ready: duct dimensions are guide values, not manufacturer data.
 - No drawings, fillets, chamfers or shells; no arbitrary API code execution.
+- Sketch planes are the three standard planes, optionally offset along their normal and/or turned about an axis
+  through the origin; sketching directly on a model face is not supported.
 - `build_from_source` handles constant-profile parts only.
 - While Claude Code or Claude Desktop runs the server, `uv sync` can fail because `.venv\Scripts\sw-mcp.exe` is in
   use. Close the client first.
