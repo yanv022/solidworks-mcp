@@ -2,12 +2,61 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from .com_bridge import cast
 
+
+def _documents_dir() -> str:
+    """Echter Dokumente-Ordner unter Windows (auch wenn OneDrive ihn umgeleitet hat)."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class GUID(ctypes.Structure):
+                _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD),
+                            ("d4", ctypes.c_ubyte * 8)]
+
+            # FOLDERID_Documents {FDD39AD0-238F-46AF-ADB4-6C85480369C7}
+            fid = GUID(0xFDD39AD0, 0x238F, 0x46AF, (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7))
+            buf = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(fid), 0, None, ctypes.byref(buf)) == 0:
+                path = buf.value
+                ctypes.windll.ole32.CoTaskMemFree(buf)
+                if path:
+                    return path
+        except Exception:
+            pass
+    return os.path.join(os.path.expanduser("~"), "Documents")
+
+
+_PLACEHOLDERS = {
+    "DOCUMENTS": _documents_dir,
+    "HOME": lambda: os.path.expanduser("~"),
+    "DESKTOP": lambda: os.path.join(os.path.expanduser("~"), "Desktop"),
+    "DOWNLOADS": lambda: os.path.join(os.path.expanduser("~"), "Downloads"),
+}
+
+
+def _expand_out_dir(raw: str | None) -> str | None:
+    """Ersetzt ${DOCUMENTS}, ${HOME} ... selbst: Claude Desktop reicht den Manifest-Standardwert
+    teils unaufgelöst durch. Bleibt danach ein ${...} übrig (z. B. ${user_config.output_dir}
+    ohne Wert), läuft die Erweiterung ohne Einstellung: dann Dokumente/SolidWorks MCP."""
+    if not raw or not raw.strip():
+        return None
+    value = re.sub(r"\$\{(\w+)\}",
+                   lambda m: _PLACEHOLDERS[m.group(1).upper()]() if m.group(1).upper() in _PLACEHOLDERS
+                   else m.group(0),
+                   raw.strip())
+    if "${" in value:
+        return os.path.join(_documents_dir(), "SolidWorks MCP")
+    return os.path.expandvars(os.path.expanduser(value))
+
+
 # SW_MCP_OUT_DIR setzt den Ausgabeordner (z. B. die Claude-Desktop-Erweiterung); sonst ./out im Projekt.
-OUT_DIR = os.path.abspath(os.environ.get("SW_MCP_OUT_DIR")
+OUT_DIR = os.path.abspath(_expand_out_dir(os.environ.get("SW_MCP_OUT_DIR"))
                           or os.path.join(os.path.dirname(__file__), "..", "..", "out"))
 
 PLANES = {"front": 0, "top": 1, "right": 2, "vorne": 0, "oben": 1, "rechts": 2}
