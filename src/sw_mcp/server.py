@@ -15,7 +15,7 @@ if not os.environ.get("SW_MCP_NO_PRELOAD"):
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from .tools import ducts, export, features, inspect, modeling, session, sources  # noqa: E402
+from .tools import assembly, ducts, export, features, inspect, modeling, session, sources  # noqa: E402
 
 INSTRUCTIONS = """\
 Steuert SolidWorks 2026 auf diesem Rechner. Alle Längen in mm. Ablauf: new_part -> sketch_begin -> Geometrie ->
@@ -25,7 +25,9 @@ Extrusionswerkzeug gibt es fertige Tools (create_duct, create_end_cap, create_be
 sketch_begin kann Ebenen versetzen (offset_mm) und neigen (angle_deg + axis); set_appearance(feature=...) färbt
 einzelne Features; sketch_begin(face_point=[x,y,z]) skizziert auf einer Modellfläche.
 Nachbearbeitung: edge_feature (Verrundung/Fase, Kanten per Feature oder Punkt), mirror_feature, pattern
-(linear/circular), shell, material (list/set), delete_feature, sweep, loft, rib, hole (ISO-Bohrungen). Feature-Namen liefert get_feature_tree. Export mit export_file (step, stl, ...). Dateien landen im Ausgabeordner (Pfad steht in der Antwort).
+(linear/circular), shell, material (list/set), delete_feature, sweep, loft, rib, hole (ISO-Bohrungen).
+Baugruppen: Teile speichern (save_document) -> new_assembly -> component(action='insert') -> mate (concentric,
+coincident, distance, ...); get_bounding_box/get_mass_properties/export_file funktionieren auch für Baugruppen. Feature-Namen liefert get_feature_tree. Export mit export_file (step, stl, ...). Dateien landen im Ausgabeordner (Pfad steht in der Antwort).
 Hochgeladene Quellen (Bild, PDF, STL, STEP, Blender) dienen als VORLAGE und werden nicht in SolidWorks geöffnet:
 list_sources -> analyze_source -> source_images/source_profile ansehen -> mit den Modellier-Tools nachbauen
 (bei Strangprofilen direkt build_from_source). Danach Maße/Volumen gegen die Quelle prüfen.
@@ -75,6 +77,9 @@ TOOL_META: dict[str, tuple[str, str]] = {
     "loft": ("Loft between profiles", "add"),
     "rib": ("Rib", "add"),
     "hole": ("Hole wizard", "add"),
+    "new_assembly": ("New assembly", "add"),
+    "component": ("Assembly components", "destructive"),
+    "mate": ("Add mate", "add"),
     "export_file": ("Export file", "destructive"),
     "list_duct_presets": ("List duct presets", "read"),
     "create_duct": ("Create duct", "add"),
@@ -101,7 +106,7 @@ def _annotate(mcp: FastMCP) -> None:
 
 def build() -> FastMCP:
     mcp = FastMCP("solidworks", instructions=INSTRUCTIONS)
-    for module in (session, inspect, modeling, features, export, ducts, sources):
+    for module in (session, inspect, modeling, features, assembly, export, ducts, sources):
         module.register(mcp)
     _annotate(mcp)
     return mcp

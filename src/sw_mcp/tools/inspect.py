@@ -42,10 +42,14 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool()
     def get_bounding_box() -> dict:
-        """Achsparallele Bounding Box des Teils in mm (min, max, Größe)."""
+        """Achsparallele Bounding Box des Teils oder der Baugruppe in mm (min, max, Größe)."""
 
         def job(app: Any) -> dict:
-            box = cast(active_model(app), "IPartDoc").GetPartBox(True)
+            model = active_model(app)
+            if model.GetType() == 2:  # Baugruppe
+                box = cast(model, "IAssemblyDoc").GetBox(0)
+            else:
+                box = cast(model, "IPartDoc").GetPartBox(True)
             lo = [round(to_mm(v), 3) for v in box[:3]]
             hi = [round(to_mm(v), 3) for v in box[3:]]
             return {"min_mm": lo, "max_mm": hi, "groesse_mm": [round(h - l, 3) for l, h in zip(lo, hi)]}
