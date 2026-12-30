@@ -188,33 +188,127 @@ function plainText(text: string): string {
   return spoken.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/[*`#>|_]/g, "").replace(/\s+/g, " ").trim();
 }
 
-function speakGerman(text: string, onEnd: () => void) {
-  const clean = plainText(text).slice(0, 900);
-  if (!canSpeak || !clean) {
-    onEnd();
-    return;
+/**
+ * Liest eine Antwort vor, während sie noch gestreamt wird: Text kommt stückweise per feed(), jeder fertige Satz
+ * wird sofort in die Sprachausgabe gegeben. Kurze Sätze einzeln vorlesen umgeht auch Chromes Abbruch nach ~15 s.
+ */
+class StreamSpeaker {
+  private buf = "";
+  private pending = 0;
+  private gen = 0;
+  private idleWaiters: (() => void)[] = [];
+  /** Sprache der Ausgabe (BCP-47, z. B. "fr-FR"); wählt die passende Stimme. */
+  lang = "de-DE";
+  onSpeaking: (speaking: boolean) => void = () => undefined;
+
+  get speaking(): boolean {
+    return this.pending > 0;
   }
-  let done = false;
-  const finish = () => {
-    if (!done) {
-      done = true;
-      onEnd();
+
+  feed(chunk: string) {
+    this.buf += chunk;
+    // Satzende: . ! ? : ; gefolgt von Leerraum, oder Zeilenumbruch. Zahlen wie "2.5" bleiben zusammen.
+    const re = /([.!?;:](?=\s)|\n)/g;
+    let cut = -1;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(this.buf))) {
+      if (m.index + 1 >= 12 || m[0] === "\n") cut = m.index; // sehr kurze Stücke ("Ok.") mit dem nächsten Satz lesen
     }
-  };
-  try {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = "de-DE";
-    utter.rate = 1.02;
-    const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith("de"));
-    if (voice) utter.voice = voice;
-    utter.onend = finish;
-    utter.onerror = finish;
-    synth.speak(utter);
-  } catch {
-    finish(); // Sprachausgabe ist optional: nie die App dafür abstürzen lassen
+    if (cut >= 0) {
+      const sentence = this.buf.slice(0, cut + 1);
+      this.buf = this.buf.slice(cut + 1);
+      this.say(sentence);
+    }
   }
+
+  /** Rest ausgeben (Ende einer Nachricht). */
+  flush() {
+    const rest = this.buf;
+    this.buf = "";
+    this.say(rest);
+    this.checkIdle();
+  }
+
+  cancel() {
+    this.gen += 1;
+    this.buf = "";
+    this.pending = 0;
+    if (canSpeak) window.speechSynthesis.cancel();
+    this.onSpeaking(false);
+    this.checkIdle();
+  }
+
+  /** cb läuft, sobald nichts mehr vorgelesen wird (sofort, wenn gerade still). */
+  whenIdle(cb: () => void) {
+    this.idleWaiters.push(cb);
+    this.checkIdle();
+  }
+
+  private checkIdle() {
+    if (this.pending > 0 || this.buf.trim()) return;
+    const waiters = this.idleWaiters;
+    this.idleWaiters = [];
+    waiters.forEach((w) => w());
+  }
+
+  private say(text: string) {
+    const lines = text.split("\n").filter((l) => !l.trim().startsWith("|")); // Tabellen nicht vorlesen
+    const clean = plainText(lines.join(" "));
+    if (!canSpeak || !/[\p{L}\p{N}]/u.test(clean)) return;
+    try {
+      const synth = window.speechSynthesis;
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = this.lang;
+      utter.rate = 1.05;
+      const base = this.lang.slice(0, 2).toLowerCase();
+      const voices = synth.getVoices().filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(base));
+      const voice = voices.find((v) => /natural|online/i.test(v.name)) ?? voices[0]; // natürliche Stimmen bevorzugen
+      if (voice) utter.voice = voice;
+      const gen = this.gen;
+      let done = false;
+      const finish = () => {
+        if (done || gen !== this.gen) return;
+        done = true;
+        this.pending -= 1;
+        if (this.pending === 0) this.onSpeaking(false);
+        this.checkIdle();
+      };
+      utter.onend = finish;
+      utter.onerror = finish;
+      this.pending += 1;
+      if (this.pending === 1) this.onSpeaking(true);
+      synth.speak(utter);
+    } catch {
+      /* Sprachausgabe ist optional: nie die App dafür abstürzen lassen */
+    }
+  }
+}
+
+const speaker = new StreamSpeaker();
+
+const LOCALES: Record<string, string> = { de: "de-DE", fr: "fr-FR", en: "en-US", it: "it-IT", es: "es-ES", pt: "pt-PT", nl: "nl-NL" };
+
+/** Grobe Spracherkennung für getippten Text (Wörter zählen), damit das Vorlesen die richtige Stimme nimmt. */
+function guessLang(text: string): string | null {
+  const words = text.toLowerCase().match(/[\p{L}']+/gu) ?? [];
+  const lists: Record<string, string[]> = {
+    fr: ["le", "la", "les", "des", "est", "et", "un", "une", "je", "tu", "pour", "avec", "pas", "que", "du", "fais", "crée"],
+    de: ["der", "die", "das", "und", "ist", "ein", "eine", "ich", "mit", "nicht", "für", "zu", "den", "erstelle", "baue"],
+    en: ["the", "and", "is", "a", "an", "i", "you", "with", "for", "to", "of", "make", "create", "build"],
+    it: ["il", "lo", "gli", "e", "è", "di", "che", "per", "con", "una", "crea"],
+    es: ["el", "los", "las", "y", "es", "de", "que", "para", "con", "una"],
+  };
+  let best: string | null = null;
+  let bestN = 0;
+  for (const [lang, list] of Object.entries(lists)) {
+    const n = words.filter((w) => list.includes(w)).length;
+    if (n > bestN) [best, bestN] = [lang, n];
+  }
+  return best;
+}
+
+function localeFor(lang: string | null | undefined): string {
+  return (lang && LOCALES[lang]) || lang || "de-DE";
 }
 
 function micError(err: unknown): string {
@@ -515,10 +609,13 @@ export default function App() {
   const busyRef = useRef(false);
   const voiceRef = useRef(false);
   const speakRef = useRef(false);
+  const langRef = useRef<string | null>(null); // von Whisper erkannte Sprache der letzten Spracheingabe
+  const dictatedRef = useRef(false); // Eingabefeld enthält diktierten Text
+  const muteRef = useRef(false); // Rest der laufenden Antwort nicht mehr vorlesen (nach "Unterbrechen")
   const recCtlRef = useRef<RecCtl | null>(null);
   const noSpeechRef = useRef(0);
   const wasBusy = useRef(false);
-  const sendRef = useRef<((text: string) => Promise<void>) | undefined>(undefined);
+  const sendRef = useRef<((text: string, viaVoice?: boolean) => Promise<void>) | undefined>(undefined);
 
   itemsRef.current = items;
   inputRef.current = input;
@@ -587,7 +684,7 @@ export default function App() {
     setTranscribing(false);
     recCtlRef.current?.abort();
     recCtlRef.current = null;
-    if (canSpeak) window.speechSynthesis.cancel();
+    speaker.cancel();
   }, []);
 
   const startListening = useCallback(
@@ -598,7 +695,7 @@ export default function App() {
         if (auto) stopVoice();
         return;
       }
-      if (canSpeak) window.speechSynthesis.cancel();
+      speaker.cancel();
       const ctl: RecCtl = { stop: () => undefined, abort: () => undefined };
       recCtlRef.current = ctl;
       setListening(true);
@@ -615,7 +712,7 @@ export default function App() {
       let blob: Blob | null;
       try {
         blob = await recordUtterance(
-          auto ? { maxMs: 30000, silenceMs: 1300, noSpeechMs: 9000 } : { maxMs: 60000, silenceMs: 2500, noSpeechMs: 12000 },
+          auto ? { maxMs: 30000, silenceMs: 1000, noSpeechMs: 9000 } : { maxMs: 60000, silenceMs: 2500, noSpeechMs: 12000 },
           ctl,
         );
       } catch (err) {
@@ -640,7 +737,9 @@ export default function App() {
       );
       let text = "";
       try {
-        text = (await transcribe(blob)).trim();
+        const res = await transcribe(blob);
+        text = res.text.trim();
+        langRef.current = res.language;
       } catch (err) {
         setNotice(err instanceof Error ? err.message : String(err));
         if (auto) stopVoice();
@@ -654,12 +753,13 @@ export default function App() {
         if (text) {
           noSpeechRef.current = 0;
           setNotice("");
-          void sendRef.current?.(text);
+          void sendRef.current?.(text, true);
         } else {
           noSpeech();
         }
       } else if (text) {
         setNotice("");
+        dictatedRef.current = true;
         setInput((prev) => (prev ? `${prev.trimEnd()} ${text}` : text));
         taRef.current?.focus();
       }
@@ -689,27 +789,52 @@ export default function App() {
     void startListening(false);
   };
 
-  // Nach jeder Antwort: vorlesen (Sprachmodus oder Vorlesen-Schalter) und im Sprachmodus wieder zuhören
+  // Die Antwort wird schon während des Streamings vorgelesen (siehe send). Anzeige: "Spreche" solange Ton läuft.
+  useEffect(() => {
+    speaker.onSpeaking = (on) => {
+      if (!voiceRef.current) return;
+      if (on) setPhase("speaking");
+      else if (busyRef.current) setPhase("thinking");
+    };
+    return () => {
+      speaker.onSpeaking = () => undefined;
+    };
+  }, []);
+
+  // Nach jeder Antwort: im Sprachmodus wieder zuhören, sobald zu Ende vorgelesen ist
   useEffect(() => {
     if (busy) {
       wasBusy.current = true;
-      if (voiceRef.current) setPhase("thinking");
+      if (voiceRef.current && !speaker.speaking) setPhase("thinking");
       return;
     }
     if (!wasBusy.current) return;
     wasBusy.current = false;
-    const last = [...itemsRef.current].reverse().find((i) => i.kind === "assistant" || i.kind === "error");
-    const voice = voiceRef.current;
-    if (last?.kind === "assistant" && (voice || speakRef.current)) {
-      if (voice) setPhase("speaking");
-      speakGerman(last.text, () => {
-        if (voiceRef.current) void startListening(true);
-      });
-    } else if (voice) {
-      if (last?.kind === "error") stopVoice();
-      else void startListening(true);
+    if (!voiceRef.current) return;
+    const last = itemsRef.current[itemsRef.current.length - 1];
+    if (last?.kind === "error") {
+      stopVoice();
+      return;
     }
+    speaker.whenIdle(() => {
+      if (voiceRef.current && !busyRef.current) void startListening(true);
+    });
   }, [busy, startListening, stopVoice]);
+
+  /**
+   * Ins Wort fallen: Vorlesen abbrechen. Ist die Antwort fertig, wird sofort wieder zugehört. Arbeitet das Modell noch
+   * an SolidWorks, läuft das weiter (kein halb gebautes Teil), nur der Rest dieser Antwort wird nicht mehr vorgelesen.
+   */
+  const interrupt = () => {
+    if (!voiceRef.current) return;
+    speaker.cancel();
+    if (busyRef.current) {
+      muteRef.current = true;
+      setPhase("thinking");
+    } else {
+      void startListening(true);
+    }
+  };
 
   useEffect(() => () => stopVoice(), [stopVoice]);
 
@@ -754,8 +879,9 @@ export default function App() {
   // ---------------------------------------------------------------- Senden
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, viaVoice = false) => {
       const prompt = text.trim();
+      const spoken = viaVoice || dictatedRef.current;
       const atts = attsRef.current;
       if ((!prompt && atts.length === 0) || busyRef.current) return;
       const needsVision = atts.some((a) => a.kind === "image" || a.kind === "pdf");
@@ -779,11 +905,41 @@ export default function App() {
           content: i.text,
           attachments: i.kind === "user" && i.attachments ? i.attachments.map((a) => ({ name: a.name })) : undefined,
         }));
+      muteRef.current = false;
+      dictatedRef.current = false;
+      speaker.cancel();
+      // Antwortsprache: gesprochen -> von Whisper erkannt; getippt -> aus dem Text geschätzt
+      const spokenLang = spoken ? (langRef.current ?? undefined) : undefined;
+      speaker.lang = localeFor(spokenLang ?? guessLang(prompt) ?? langRef.current);
+      const speak = () => (voiceRef.current || speakRef.current) && !muteRef.current;
+      let open = false; // eine Assistenten-Nachricht wird gerade gestreamt
+      const endText = () => {
+        if (open && speak()) speaker.flush();
+        open = false;
+      };
       try {
-        for await (const ev of streamChat({ model: modelId, messages }, controller.signal)) {
-          if (ev.event === "text") {
+        for await (const ev of streamChat({ model: modelId, messages, language: spokenLang }, controller.signal)) {
+          if (ev.event === "text_delta") {
+            const chunk = ev.data.text;
+            const wasOpen = open;
+            open = true;
+            setItems((cur) => {
+              const last = cur[cur.length - 1];
+              if (wasOpen && last?.kind === "assistant") return [...cur.slice(0, -1), { ...last, text: last.text + chunk }];
+              return [...cur, { kind: "assistant", text: chunk }];
+            });
+            if (speak()) speaker.feed(chunk);
+          } else if (ev.event === "text_end") {
+            endText();
+          } else if (ev.event === "text") {
+            endText();
             setItems((cur) => [...cur, { kind: "assistant", text: ev.data.text }]);
+            if (speak()) {
+              speaker.feed(ev.data.text);
+              speaker.flush();
+            }
           } else if (ev.event === "tool_call") {
+            endText();
             setItems((cur) => [...cur, { kind: "tool", id: ev.data.id, name: ev.data.name, args: ev.data.arguments }]);
           } else if (ev.event === "tool_result") {
             setItems((cur) =>
@@ -803,6 +959,8 @@ export default function App() {
           setItems((cur) => [...cur, { kind: "error", text: err instanceof Error ? err.message : String(err) }]);
         }
       } finally {
+        endText();
+        if (controller.signal.aborted) speaker.cancel();
         setBusy(false);
         busyRef.current = false;
         abortRef.current = null;
@@ -946,6 +1104,11 @@ export default function App() {
               <span className="voice-text">
                 {phase === "listening" ? "Ich höre zu …" : phase === "transcribing" ? "Verstehe …" : phase === "thinking" ? "Denke nach …" : "Spreche …"}
               </span>
+              {phase === "speaking" && (
+                <button type="button" className="voice-end" onClick={interrupt} title="Vorlesen abbrechen und selbst sprechen">
+                  Unterbrechen
+                </button>
+              )}
               <button type="button" className="voice-end" onClick={stopVoice}>Beenden</button>
             </div>
           )}

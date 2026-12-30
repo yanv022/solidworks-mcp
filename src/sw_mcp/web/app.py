@@ -59,7 +59,9 @@ if DEFAULT_MODEL not in {m["id"] for m in MODELS}:  # per NIM_MODEL gesetztes So
 
 # Lokale Spracherkennung (Whisper, läuft auf der CPU, kein Audio verlässt den Rechner). Das Modell (small ca. 460 MB)
 # wird beim ersten Start einmalig von Hugging Face geladen.
-WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
+# Am 2026-12-21 auf dem Laptop des Nutzers (i7-1255U, keine GPU) gemessen, 6-s-Satz mit Spracherkennung:
+# small ca. 6 s, base ca. 2 s bei gleichem Text (mit fester Sprache Deutsch: small ca. 3,3 s, base ca. 1,1 s). Daher base; WHISPER_MODEL=small für mehr Genauigkeit.
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
 WHISPER_PROMPT = ("SolidWorks, Kanaltypen, Leitungsführungskanal, Verdrahtungskanal, Brüstungskanal, Extrusionswerkzeug, "
                   "Düsenplatte, STEP, STL, Blender, Deckel, Mittelsteg, Wandstärke, Millimeter.")
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
@@ -105,13 +107,14 @@ Regeln:
   bei STEP sind Bohrungen). Bild/PDF: beschreibe kurz, was du siehst, übernimm nur lesbare Maße, frage bei fehlenden Maßen nach
   und baue dann das Profil als Polylinie und trage es aus. Blender-Maße sind nur so zuverlässig wie die Szeneneinheit.
 - Screenshots zeigt die Oberfläche automatisch an. Füge keine Bilder oder Bild-Links in deine Antwort ein.
-- Antworte knapp auf Deutsch. Exportierte Dateien liegen im Projektordner out/.
+- Antworte knapp auf Deutsch. Schreibt der Nutzer in einer anderen Sprache, antworte in seiner Sprache. Exportierte Dateien liegen im Projektordner out/.
 """
 
 
 class ChatRequest(BaseModel):
     model: str | None = None
     messages: list[dict[str, Any]]
+    language: str | None = None  # von Whisper erkannte Sprache der letzten Spracheingabe (ISO-Code, z. B. "fr")
 
 
 class State:
@@ -171,14 +174,14 @@ async def transcribe(file: UploadFile = File(...)) -> dict:
         raise HTTPException(503, "Lokale Spracherkennung nicht installiert (Paket faster-whisper).")
     data = await file.read()
     if not data:
-        return {"text": ""}
+        return {"text": "", "language": None}
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Aufnahme zu groß.")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in AUDIO_SUFFIXES:
         suffix = ".webm"
 
-    def work() -> str:
+    def work() -> dict[str, Any]:
         model = get_whisper()
         if model is None:
             raise RuntimeError(_whisper["error"] or "Modell nicht verfügbar")
@@ -186,14 +189,16 @@ async def transcribe(file: UploadFile = File(...)) -> dict:
             fh.write(data)
             path = fh.name
         try:
+            # Sprache fest Deutsch: die automatische Spracherkennung kostete etwa doppelt so viel Zeit.
             segments, _info = model.transcribe(path, language="de", beam_size=1, vad_filter=True,
                                                condition_on_previous_text=False, initial_prompt=WHISPER_PROMPT)
-            return " ".join(s.text.strip() for s in segments).strip()
+            text = " ".join(s.text.strip() for s in segments).strip()
+            return {"text": text, "language": "de"}
         finally:
             os.unlink(path)
 
     try:
-        return {"text": await asyncio.to_thread(work)}
+        return await asyncio.to_thread(work)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"Spracherkennung fehlgeschlagen: {exc}") from exc
 
@@ -403,6 +408,47 @@ def build_messages(raw: list[dict[str, Any]], vision: bool) -> list[dict[str, An
     return out
 
 
+async def complete(**kwargs: Any) -> AsyncIterator[tuple[str, Any]]:
+    """Eine Modellrunde mit Token-Streaming. Liefert ("delta", text) während der Antwort und am Ende
+    ("message", (content, tool_calls)). Kann ein Modell kein Streaming mit Tools, wird ohne Streaming wiederholt,
+    solange noch nichts ausgegeben wurde."""
+    content: list[str] = []
+    calls: dict[int, dict[str, str]] = {}
+    try:
+        stream = await state.llm.chat.completions.create(stream=True, **kwargs)  # type: ignore[union-attr]
+        async for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta
+            if delta.content:
+                content.append(delta.content)
+                yield "delta", delta.content
+            for tc in delta.tool_calls or []:
+                slot = calls.setdefault(tc.index, {"id": "", "name": "", "arguments": ""})
+                if tc.id:
+                    slot["id"] = tc.id
+                if tc.function and tc.function.name:
+                    slot["name"] += tc.function.name
+                if tc.function and tc.function.arguments:
+                    slot["arguments"] += tc.function.arguments
+    except (NotFoundError, APITimeoutError):
+        raise
+    except Exception:  # noqa: BLE001 - Rückfall auf die Antwort ohne Streaming
+        if content or calls:
+            raise
+        resp = await state.llm.chat.completions.create(**kwargs)  # type: ignore[union-attr]
+        msg = resp.choices[0].message
+        if msg.content:
+            yield "delta", msg.content
+        tool_calls = [{"id": tc.id, "name": tc.function.name, "arguments": tc.function.arguments}
+                      for tc in msg.tool_calls or []]
+        yield "message", (msg.content or "", tool_calls)
+        return
+    tool_calls = [{"id": c["id"] or f"call_{i}", "name": c["name"], "arguments": c["arguments"]}
+                  for i, c in sorted(calls.items()) if c["name"]]
+    yield "message", ("".join(content), tool_calls)
+
+
 async def agent_stream(req: ChatRequest) -> AsyncIterator[str]:
     if state.llm is None:
         yield sse("error", {"message": "NVIDIA_API_KEY fehlt. Eintrag in .env anlegen (siehe .env.example) und Backend neu starten."})
@@ -415,34 +461,42 @@ async def agent_stream(req: ChatRequest) -> AsyncIterator[str]:
     if not vision and any(is_image(n) or n.lower().endswith(".pdf") for n in attachment_names(last_user)):
         yield sse("error", {"message": "Dieses Modell versteht keine Bilder und Zeichnungen. Wähle NVIDIA Nemotron 3.5 Super oder Mistral Large 4."})
         return
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    system = SYSTEM_PROMPT
+    if req.language and re.fullmatch(r"[a-z]{2,3}", req.language):
+        system += (f"\nDer Nutzer hat gerade in der Sprache mit dem ISO-Code \"{req.language}\" gesprochen. "
+                   f"Antworte in dieser Sprache; deine Antwort wird vorgelesen, also ohne Tabellen und Aufzählungszeichen.\n")
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     messages += build_messages(req.messages, vision)
     try:
         for _ in range(MAX_ROUNDS):
-            resp = await state.llm.chat.completions.create(
-                model=model, messages=messages, tools=state.tools, tool_choice="auto",
-                temperature=0.2, max_tokens=4096, extra_body=extra_body)
-            msg = resp.choices[0].message
-            if msg.content:
-                yield sse("text", {"text": msg.content})
-            if not msg.tool_calls:
-                if not msg.content:
+            content, tool_calls = "", []
+            async for kind, value in complete(
+                    model=model, messages=messages, tools=state.tools, tool_choice="auto",
+                    temperature=0.2, max_tokens=4096, extra_body=extra_body):
+                if kind == "delta":
+                    yield sse("text_delta", {"text": value})
+                else:
+                    content, tool_calls = value
+            if content:
+                yield sse("text_end", {})
+            if not tool_calls:
+                if not content:
                     yield sse("error", {"message": f"Modell {model} hat leer geantwortet (kein Text, kein Tool-Aufruf). Bitte ein anderes Modell wählen."})
                 else:
                     yield sse("done", {})
                 return
             messages.append({
-                "role": "assistant", "content": msg.content or "",
-                "tool_calls": [{"id": tc.id, "type": "function",
-                                "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                               for tc in msg.tool_calls],
+                "role": "assistant", "content": content,
+                "tool_calls": [{"id": tc["id"], "type": "function",
+                                "function": {"name": tc["name"], "arguments": tc["arguments"]}}
+                               for tc in tool_calls],
             })
             round_images: list[str] = []
-            for tc in msg.tool_calls:
-                yield sse("tool_call", {"id": tc.id, "name": tc.function.name, "arguments": tc.function.arguments})
-                text, images, is_error = await run_tool(tc.function.name, tc.function.arguments)
-                yield sse("tool_result", {"id": tc.id, "text": text, "images": images, "is_error": is_error})
-                messages.append({"role": "tool", "tool_call_id": tc.id, "content": text})
+            for tc in tool_calls:
+                yield sse("tool_call", {"id": tc["id"], "name": tc["name"], "arguments": tc["arguments"]})
+                text, images, is_error = await run_tool(tc["name"], tc["arguments"])
+                yield sse("tool_result", {"id": tc["id"], "text": text, "images": images, "is_error": is_error})
+                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": text})
                 round_images += images
             if vision and round_images:
                 # Tool-Nachrichten dürfen keine Bilder tragen: Bilder aus Tool-Ergebnissen (Quellvorschau, Screenshot)

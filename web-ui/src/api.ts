@@ -6,6 +6,8 @@ export type Attachment = { name: string; kind: "image" | "pdf" | "stl" | "step" 
 
 export type ChatEvent =
   | { event: "text"; data: { text: string } }
+  | { event: "text_delta"; data: { text: string } }
+  | { event: "text_end"; data: Record<string, never> }
   | { event: "tool_call"; data: { id: string; name: string; arguments: string } }
   | { event: "tool_result"; data: { id: string; text: string; images: string[]; is_error: boolean } }
   | { event: "error"; data: { message: string } }
@@ -39,7 +41,7 @@ export async function uploadFile(file: File): Promise<Attachment> {
 
 /** Liest den SSE-Stream von /api/chat und liefert die Ereignisse nacheinander. */
 export async function* streamChat(
-  body: { model: string; messages: ChatMessage[] },
+  body: { model: string; messages: ChatMessage[]; language?: string },
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
   const res = await fetch("/api/chat", {
@@ -72,7 +74,7 @@ export async function* streamChat(
 }
 
 /** Schickt eine Sprachaufnahme an das lokale Whisper im Backend und gibt den erkannten Text zurück. */
-export async function transcribe(audio: Blob): Promise<string> {
+export async function transcribe(audio: Blob): Promise<{ text: string; language: string | null }> {
   const form = new FormData();
   const ext = audio.type.includes("ogg") ? "ogg" : audio.type.includes("mp4") ? "mp4" : "webm";
   form.append("file", audio, `aufnahme.${ext}`);
@@ -87,8 +89,8 @@ export async function transcribe(audio: Blob): Promise<string> {
     }
     throw new Error(detail);
   }
-  const body = (await res.json()) as { text?: string };
-  return body.text ?? "";
+  const body = (await res.json()) as { text?: string; language?: string | null };
+  return { text: body.text ?? "", language: body.language ?? null };
 }
 
 async function errorText(res: Response, fallback: string): Promise<string> {
